@@ -57,6 +57,7 @@ header button{background:none;color:inherit;padding:6px 12px}header button[aria-
   <label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
   <div class="btns"><button class="hot" id="savekey">Save and test</button><button id="dropkey">Remove key</button></div>
   <p id="keymsg" role="status"></p><p class="small" id="took"></p>
+  <label>Corrections<select id="chkind"><option value="fast">Fast</option><option value="deep">Thorough, but slower</option></select></label>
   <label>Voices<select id="vkind"><option value="g">Natural Google voices (use your Gemini key)</option><option value="p">My phone's voice (no limit)</option></select></label>
   <p class="small">The free Gemini tier allows only a limited number of natural replies a day. After that, your phone's voice takes over. Replays don't count.</p>
   <label>Phone voice<select id="voice"></select></label>
@@ -129,7 +130,7 @@ const conf=()=>{const ai=get('st_ai')||'gemini';return{ai,key:get('st_key_'+ai),
 async function call(c,input,o,model){
  const msgs=typeof input=='string'?[{role:'user',content:input}]:input;let url,headers,body;
  if(c.ai=='gemini'){url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;headers={'x-goog-api-key':c.key};
-  body={contents:msgs.map(m=>({role:m.role=='user'?'user':'model',parts:[{text:m.content}]})),generationConfig:{thinkingConfig:{thinkingLevel:/lite/.test(model)?'minimal':'low'}}}}
+  body={contents:msgs.map(m=>({role:m.role=='user'?'user':'model',parts:[{text:m.content}]})),generationConfig:{thinkingConfig:{thinkingLevel:/lite/.test(model)?o.think||'minimal':'low'}}}}
  else{url='https://api.anthropic.com/v1/messages';headers={'x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};body={model,max_tokens:4000,stream:true,output_config:{effort:'low'},messages:msgs}}
  let res;try{res=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})}catch{throw{say:'No connection to the AI service. Check your internet and try again.'}}
  if(!res.ok){let m='';try{m=(await res.json()).error?.message||''}catch{}
@@ -215,7 +216,7 @@ $('savekey').onclick=async()=>{const c=conf();put('st_key_'+c.ai,$('key').value.
  try{await sample('Reply with the single word: Bereit');$('keymsg').textContent='It works. Pick someone and start talking.'}catch(e){$('keymsg').textContent=e.say||'That did not work.'}};
 $('dropkey').onclick=()=>{try{delete localStorage['st_key_'+conf().ai]}catch{}show();$('keymsg').textContent='Key removed from this browser.'};
 const voices=()=>{$('voice').replaceChildren(new Option('Automatic, varies by person',''),...german().map(v=>new Option(v.name,v.name)));$('voice').value=get('st_voice')};
-voices();if(syn)syn.onvoiceschanged=voices;$('voice').onchange=e=>put('st_voice',e.target.value);$('vkind').value=get('st_vkind')||'g';$('vkind').onchange=e=>put('st_vkind',e.target.value);
+voices();if(syn)syn.onvoiceschanged=voices;$('voice').onchange=e=>put('st_voice',e.target.value);$('chkind').value=get('st_check')||'fast';$('chkind').onchange=e=>put('st_check',e.target.value);window.thorough=()=>get('st_check')=='deep';$('vkind').value=get('st_vkind')||'g';$('vkind').onchange=e=>put('st_vkind',e.target.value);
 $('tryvoice').onclick=()=>tts?.speak('Hallo! Schön, dass du da bist. Worüber reden wir heute?',{who:'lena',voice:'airy'}).catch(()=>{});
 $('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'stammtisch',items:JSON.parse(get('stammtischItems')||'[]')})],{type:'application/json'}));a.download='stammtisch-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 $('import').onclick=()=>$('file').click();
@@ -301,7 +302,11 @@ const convo=T=>{const a=[{role:'user',content:sys(T)+'\n\nBegin the conversation
  T.m.slice(-24).forEach((m,i)=>{if(!i&&m.r=='u')a.push({role:'assistant',content:'Ja?'});a.push({role:m.r=='u'?'user':'assistant',content:m.x})});return a};
 
 let checking=null;
-async function check(T,mine){mine.c=1;try{const f=await json(checkUp(T,mine));mine.f={fixed:f.fixed||'',better:f.better||'',errors:(f.errors||[]).slice(0,4)};mine.f.errors.forEach(e=>learn('e',e.wrong,e.right,e.why,{said:mine.x,full:mine.f.fixed,who:T.p.n}))}catch{mine.f=null}
+/* The corrected sentence shows while the reasons are still being written. */
+const peek=t=>{const m=/"fixed"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(t);try{return m?JSON.parse('"'+m[1]+'"'):''}catch{return''}};
+async function check(T,mine){const at=T.m.indexOf(mine);mine.c=1;
+ try{const res=await ask(checkUp(T,mine)+'\nAnswer with JSON only, no code fence. Keep this key order.',{fast:!window.thorough?.(),think:'low',onText:({text:t})=>{const x=peek(t);if(!x)return;mine.c=x;const el=S.view=='talk'&&S.T===T&&document.querySelector(`[data-chk="${at}"]`);if(el)el.outerHTML=fixed(null,x,at)}}),t=res.text,f=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+  mine.f={fixed:f.fixed||'',better:f.better||'',errors:(f.errors||[]).slice(0,4)};mine.f.errors.forEach(e=>learn('e',e.wrong,e.right,e.why,{said:mine.x,full:mine.f.fixed,who:T.p.n}))}catch{mine.f=null}
  delete mine.c;tick(T);keep();if(S.view=='talk'&&S.T===T)drawTalk()}
 async function reply(){
  const T=S.T,mine=T.m[T.m.length-1];busyT=T;T.err='';const bot={r:'a',x:'',live:1},here=()=>S.view=='talk'&&S.T===T,t0=performance.now();
@@ -337,9 +342,9 @@ function start(p){S.T={id:uid(),p,m:[],min:0,last:Date.now(),err:''};go('talk');
 function send(){const x=$('text').value.trim();if(!x||busy()||!S.T)return;$('text').value=base='';$('hints').innerHTML='';S.T.m.push({r:'u',x});keep();reply()}
 $('say').onsubmit=e=>{e.preventDefault();mic=='listening'?finish():send()};
 $('text').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('say').requestSubmit()}};
-const fixed=(f,c)=>c?'<div class="ok">Checking …</div>':!f?'':f.errors.length||f.fixed?`<div class="fix"><div class="r" lang="de">${esc(f.fixed)}</div>${f.errors.map(e=>`<div><del>${esc(e.wrong)}</del> → <b>${esc(e.right)}</b>. ${esc(e.why)}</div>`).join('')}${f.better?`<div>A native would say: <b lang="de">${esc(f.better)}</b></div>`:''}${f.errors.length?'<small>Saved in Mistakes</small>':''}</div>`:`<div class="ok">Correct.${f.better?` More natural: <b lang="de">${esc(f.better)}</b>`:''}</div>`;
+const fixed=(f,c,i)=>c?(c===1?`<div class="ok" data-chk="${i}">Checking …</div>`:`<div class="fix" data-chk="${i}"><div class="r" lang="de">${esc(c)}</div></div>`):!f?'':f.errors.length||f.fixed?`<div class="fix"><div class="r" lang="de">${esc(f.fixed)}</div>${f.errors.map(e=>`<div><del>${esc(e.wrong)}</del> → <b>${esc(e.right)}</b>. ${esc(e.why)}</div>`).join('')}${f.better?`<div>A native would say: <b lang="de">${esc(f.better)}</b></div>`:''}${f.errors.length?'<small>Saved in Mistakes</small>':''}</div>`:`<div class="ok">Correct.${f.better?` More natural: <b lang="de">${esc(f.better)}</b>`:''}</div>`;
 function drawTalk(){const T=S.T;if(!T)return;$('face').innerHTML=face(T.p);$('pname').textContent=T.p.n;$('pgoal').textContent=T.p.g;
- $('msgs').innerHTML=T.m.map((m,i)=>m.r=='u'?`<div class="m u"><div class="b" lang="de">${esc(m.x)}</div>${fixed(m.f,m.c)}</div>`:m.live?`<div class="m"><div class="b ${S.cfg.hide=='1'&&tts?'veil':''}" id="live" lang="de">${esc(m.x)||'…'}</div></div>`:
+ $('msgs').innerHTML=T.m.map((m,i)=>m.r=='u'?`<div class="m u"><div class="b" lang="de">${esc(m.x)}</div>${fixed(m.f,m.c,i)}</div>`:m.live?`<div class="m"><div class="b ${S.cfg.hide=='1'&&tts?'veil':''}" id="live" lang="de">${esc(m.x)||'…'}</div></div>`:
  `<div class="m"><div class="b ${S.cfg.hide=='1'&&!m.show&&tts?'veil':''}" lang="de">${m.x.split(/(\s+)/).map(w=>/\S/.test(w)?`<span data-w="${i}">${esc(w)}</span>`:w).join('')}</div>${m.en?`<div class="tr">${esc(m.en)}</div>`:''}<div>${S.cfg.hide=='1'&&!m.show&&tts?`<button class="txt" data-show="${i}">Show text</button>`:''}${tts?`<button class="txt" data-play="${i}">Again</button><button class="txt" data-slow="${i}">Slower</button>`:''}${m.en?'':`<button class="txt" data-en="${i}">Translate</button>`}</div></div>`).join('')
  +(T.err?`<div class="card"><p>${esc(T.err)}</p><div><button class="hot" data-retry="1">Try again</button></div></div>`:'')+(T.m.length==1&&!T.err?'<small>Tap any of their words to look it up.</small>':'');
  $('send').disabled=$('mic').disabled=$('hint').disabled=busy();down()}
