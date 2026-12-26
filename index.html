@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Stammtisch</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#4a0d24">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -57,7 +57,9 @@ header button{background:none;color:inherit;padding:6px 12px}header button[aria-
   <label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
   <div class="btns"><button class="hot" id="savekey">Save and test</button><button id="dropkey">Remove key</button></div>
   <p id="keymsg" role="status"></p>
-  <label>German voice<select id="voice"></select></label>
+  <label>Voices<select id="vkind"><option value="g">Natural Google voices (use your Gemini key)</option><option value="p">My phone's voice (no limit)</option></select></label>
+  <p class="small">The free Gemini tier allows only a limited number of natural replies a day. After that, your phone's voice takes over. Replays don't count.</p>
+  <label>Phone voice<select id="voice"></select></label>
   <div class="btns"><button id="tryvoice">Hear it</button><button id="export">Download backup</button><button id="import">Restore backup</button></div>
   <input type="file" id="file" accept=".json,application/json" hidden>
   <p class="small">Chats and mistakes are stored only in this browser. Clearing its site data deletes them, so download a backup now and then. Backups never contain your key.</p>
@@ -139,15 +141,41 @@ async function call(c,input,o,model){
   if(d){text+=d;o.onText?.({text,delta:d})}};
  for(;;){const{value,done}=await rd.read();if(done)break;buf+=value;const p=buf.split(/\r?\n/);buf=p.pop();p.forEach(line)}line(buf);
  if(!text.trim())throw{say:'The AI service sent an empty answer. Try again.'};return{text}}
+const rests={},resting=m=>rests[m]>Date.now(),rest=m=>rests[m]=Date.now()+6e5;
 async function sample(input,o={}){const c=conf();if(!c.key)throw{say:'Add your AI key first: Home, then “AI key, voice and backup”.'};
- try{return await call(c,input,o,c.model)}catch(e){const sp=AI[c.ai].spare;if(sp&&sp!=c.model&&(e.status==429||e.status>=500))return call(c,input,o,sp);throw e}}
+ const sp=AI[c.ai].spare;if(sp&&resting(c.model))return call(c,input,o,sp);
+ try{return await call(c,input,o,c.model)}catch(e){if(e.status==429)rest(c.model);if(sp&&sp!=c.model&&(e.status==429||e.status>=500))return call(c,input,o,sp);throw e}}
 
 /* speaking */
 const syn=window.speechSynthesis,H=[],tell=(state,reason)=>H.forEach(h=>h({state,reason}));let job=0;
 const german=()=>syn?syn.getVoices().filter(v=>/^de/i.test(v.lang)):[];
-const tts=syn&&{onState:h=>{H.push(h)},stop:async()=>{job++;syn.cancel();tell('idle','stopped')},speak:(text,{voice='buttery',rate=1}={})=>new Promise((ok,no)=>{const me=++job;syn.cancel();const u=new SpeechSynthesisUtterance(text),v=german(),names=['buttery','airy','rounded','glassy'],n=Math.max(0,names.indexOf(voice));
+const halt=()=>{job++;syn?.cancel();player.pause();ctl?.abort();ctl=null};
+const phoneSay=(text,voice,rate,me)=>new Promise((ok,no)=>{if(!syn)return no({code:'unavailable'});const u=new SpeechSynthesisUtterance(text),v=german(),n=Math.max(0,['buttery','airy','rounded','glassy'].indexOf(voice));
   u.lang='de-DE';u.rate=rate;u.pitch=[.85,1.12,.95,1.02][n];u.voice=v.find(x=>x.name==get('st_voice'))||v[n%(v.length||1)]||null;
-  u.onend=()=>{if(me==job)tell('idle','completed');ok({playedMs:0})};u.onerror=()=>{if(me==job)tell('idle','stopped');no({code:'stopped'})};window._u=u;tell('speaking');syn.speak(u)})};
+  u.onend=()=>{if(me==job)tell('idle','completed');ok({playedMs:0})};u.onerror=()=>{if(me==job)tell('idle','stopped');no({code:'stopped'})};window._u=u;tell('speaking');syn.speak(u)});
+
+/* Google's voices: one per person, and every clip is kept so that hearing it again is free */
+const CAST={lena:['Aoede','warm, quick and slightly teasing, chatting with a friend'],seidel:['Kore','professional and friendly, in a job interview'],jonas:['Zubenelgenubi','tired and casual at the end of a night shift'],krause:['Charon','dry and matter-of-fact, at an office counter'],tobi:['Puck','cheerful and chatty'],praxis:['Autonoe','busy but helpful, on the phone'],hilde:['Gacrux','gentle and unhurried, telling a story over coffee'],murat:['Fenrir','lively and playful, enjoying an argument'],own:['Achird','natural everyday conversation']};
+const player=new Audio();let ctl=null;
+const wav=(b64,mime)=>{const raw=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));if(String.fromCharCode(...raw.slice(0,4))=='RIFF')return new Blob([raw],{type:'audio/wav'});
+ const hz=+(/rate=(\d+)/.exec(mime||'')||[])[1]||24000,h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');h.setUint32(4,36+raw.length,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,hz,true);h.setUint32(28,hz*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,raw.length,true);return new Blob([h,raw],{type:'audio/wav'})};
+const shelf=()=>window.caches?caches.open('stammtisch-voices').catch(()=>null):Promise.resolve(null);
+async function clip(text,who,key,signal){const[name,style]=CAST[who]||CAST.own,id=new URL('voice-clip?'+encodeURIComponent(name+'|'+text),location.href).href,box=await shelf(),hit=await box?.match(id);if(hit)return hit.blob();
+ let limit=false;for(const m of['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts']){if(resting(m)){limit=true;continue}
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal,headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text,speechMetadata:{style}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:name}}}}})});
+  if(res.status==429){rest(m);limit=true;continue}if(!res.ok)continue;
+  const d=(await res.json()).candidates?.[0]?.content?.parts?.find(p=>p.inlineData)?.inlineData;if(!d)continue;const b=wav(d.data,d.mimeType);
+  if(box)box.put(id,new Response(b)).then(async()=>{const k=await box.keys();for(const x of k.slice(0,Math.max(0,k.length-120)))await box.delete(x)}).catch(()=>{});return b}
+ throw{limit}}
+const status=t=>document.getElementById('status').textContent=t;
+const tts=(syn||window.Audio)&&{onState:h=>{H.push(h)},stop:async()=>{halt();tell('idle','stopped')},speak:async(text,{voice='buttery',rate=1,who}={})=>{halt();const me=job,key=get('st_key_gemini');
+ if(get('st_vkind')!='p'&&key){tell('starting');const c=ctl=new AbortController(),t=setTimeout(()=>c.abort(),15000);let b=null;
+  try{b=await clip(text,who,key,c.signal)}catch(e){if(me==job)status(e?.limit?'The natural voice has reached its limit for now, so this is your phone’s voice.':'The natural voice did not answer, so this is your phone’s voice.')}clearTimeout(t);
+  if(me!=job)throw{code:'stopped'};
+  if(b)try{const url=URL.createObjectURL(b);await new Promise((ok,no)=>{const end=f=>()=>{URL.revokeObjectURL(url);f()};player.onended=end(ok);player.onerror=end(()=>no({code:'upstream_error'}));player.onpause=()=>{if(me!=job)end(()=>no({code:'stopped'}))()};player.src=url;player.defaultPlaybackRate=player.playbackRate=rate;player.preservesPitch=true;tell('speaking');player.play().catch(()=>no({code:'upstream_error'}))});
+   if(me==job)tell('idle','completed');return{playedMs:0}}catch(e){if(me!=job)throw{code:'stopped'}}}
+ return phoneSay(text,voice,rate,me)}};
 
 /* listening */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,phone=/Android/i.test(navigator.userAgent);let dict=null;
@@ -159,7 +187,7 @@ if(SR){const L={p:[],f:[],s:[]},say=(k,x)=>L[k].forEach(h=>h(x));let rec=null,wa
   rec.onend=()=>{if(text)say('f',{text:' '+text});text='';say('p',{text:''});if(want){try{go();return}catch{fail='upstream_error'}}want=false;rec=null;say('s',{state:'idle',reason:fail||'stopped'});ended?.();ended=null};
   rec.start()};
  dict={onPartial:h=>{L.p.push(h)},onFinal:h=>{L.f.push(h)},onState:h=>{L.s.push(h)},
-  start:async()=>{if(rec)return;if(syn){job++;syn.cancel();tell('idle','interrupted')}want=true;fail='';try{go()}catch{want=false;rec=null;throw{code:'upstream_error'}}say('s',{state:'listening'})},
+  start:async()=>{if(rec)return;halt();tell('idle','interrupted');want=true;fail='';try{go()}catch{want=false;rec=null;throw{code:'upstream_error'}}say('s',{state:'listening'})},
   stop:()=>new Promise(ok=>{want=false;if(!rec)return ok();const t=setTimeout(()=>{const x=rec;if(x){x.onend();try{x.abort()}catch{}}},1500);ended=()=>{clearTimeout(t);ok()};rec.stop()})};
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)dict.stop()})}
 window.claude={use:async n=>({sample,tts:tts||null,dictation:dict})[n]||null};
@@ -171,8 +199,8 @@ $('savekey').onclick=async()=>{const c=conf();put('st_key_'+c.ai,$('key').value.
  try{await sample('Reply with the single word: Bereit');$('keymsg').textContent='It works. Pick someone and start talking.'}catch(e){$('keymsg').textContent=e.say||'That did not work.'}};
 $('dropkey').onclick=()=>{try{delete localStorage['st_key_'+conf().ai]}catch{}show();$('keymsg').textContent='Key removed from this browser.'};
 const voices=()=>{$('voice').replaceChildren(new Option('Automatic, varies by person',''),...german().map(v=>new Option(v.name,v.name)));$('voice').value=get('st_voice')};
-voices();if(syn)syn.onvoiceschanged=voices;$('voice').onchange=e=>put('st_voice',e.target.value);
-$('tryvoice').onclick=()=>tts?.speak('Hallo! Schön, dass du da bist. Worüber reden wir heute?').catch(()=>{});
+voices();if(syn)syn.onvoiceschanged=voices;$('voice').onchange=e=>put('st_voice',e.target.value);$('vkind').value=get('st_vkind')||'g';$('vkind').onchange=e=>put('st_vkind',e.target.value);
+$('tryvoice').onclick=()=>tts?.speak('Hallo! Schön, dass du da bist. Worüber reden wir heute?',{who:'lena',voice:'airy'}).catch(()=>{});
 $('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'stammtisch',items:JSON.parse(get('stammtischItems')||'[]')})],{type:'application/json'}));a.download='stammtisch-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!='stammtisch'||!Array.isArray(j.items))throw 0;const m=new Map(JSON.parse(get('stammtischItems')||'[]').map(i=>[i.id,i]));j.items.forEach(i=>{if(i&&typeof i.id=='string'&&'evs'.includes(i.t))m.set(i.id,i)});localStorage.stammtischItems=JSON.stringify([...m.values()]);location.reload()}catch{$('keymsg').textContent='That file is not a Stammtisch backup.'}};
@@ -268,7 +296,7 @@ function tick(T){const n=Date.now(),add=Math.min(n-T.last,90000)/6e4;T.min+=add;
  put({...old,id:'s-'+T.id,t:'s',day:day(),days,who:T.p.n,p:T.p,m:T.m.filter(m=>!m.live).map(({live,show,...m})=>m),min:+T.min.toFixed(2),words:u.reduce((a,m)=>a+m.x.split(/\s+/).length,0),bad:u.reduce((a,m)=>a+(m.f?.errors.length||0),0),at:n})}
 
 /* ---------- voice ---------- */
-function voice(x,rate){if(!tts||mic!='idle')return;tts.speak(x.slice(0,1900),{voice:S.T?.p.v||'buttery',language:'de-DE',rate:+(rate||S.cfg.rate)}).catch(e=>{if(e?.code=='rate_limited')note('Voice is over its limit for now. The text still works.');if(e?.code=='not_granted'||e?.code=='unavailable'){tts=null;drawTalk()}})}
+function voice(x,rate){if(!tts||mic!='idle')return;tts.speak(x.slice(0,1900),{who:S.T?.p.id,voice:S.T?.p.v||'buttery',language:'de-DE',rate:+(rate||S.cfg.rate)}).catch(e=>{if(e?.code=='rate_limited')note('Voice is over its limit for now. The text still works.');if(e?.code=='not_granted'||e?.code=='unavailable'){tts=null;drawTalk()}})}
 caps('tts').then(t=>{tts=t;if(!t)return;t.soundButton?.($('sound'),{tone:'light'}).then(own=>{$('sound').hidden=!own}).catch(()=>{});t.onState(({state})=>$('stopv').hidden=state=='idle');if(S.view=='talk')drawTalk()});
 let timer,base='';const quiet=()=>{clearTimeout(timer);if(+S.cfg.pause&&$('text').value.trim())timer=setTimeout(finish,S.cfg.pause*1000)};
 async function finish(){clearTimeout(timer);if(mic!='listening')return;try{await dict.stop()}catch{}send()}
