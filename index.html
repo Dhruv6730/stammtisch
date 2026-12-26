@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Stammtisch</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#4a0d24">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffc7d4,#2b0817);--ink:light-dark(#3d0a1e,#ffe3ea);--card:light-dark(#fff4f6,#451127);--deep:light-dark(#4a0d24,#17030b);--ondeep:#ffe3ea;--hot:light-dark(#d92f12,#ff6a4a);--onhot:light-dark(#fff,#2b0817);--soft:light-dark(#7a3450,#e0a5b7);--line:light-dark(#e79bb0,#6d2743)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;display:flex;flex-direction:column}
+h1,h2,h3{font-family:Gabarito,Figtree,sans-serif;line-height:1.05;margin:0}h1{font-size:clamp(32px,6vw,50px);font-weight:800}h2{font-size:26px}h3{font-size:20px}p{margin:0}
+button,select,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:12px;padding:8px 16px;background:var(--card);color:var(--ink);font-weight:600}
+button.hot{background:var(--hot);color:var(--onhot)}button.txt{background:none;padding:6px 8px;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+select,input,textarea{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;min-height:44px;width:100%}
+.wrap{width:100%;max-width:1040px;margin:0 auto;padding-inline:16px}
+main{flex:1;overflow-y:auto;min-height:0}
+small,.small{font-size:14px;color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--deep);color:var(--ondeep)}header .wrap{display:flex;align-items:center;gap:4px;min-height:52px}
+header b{font:800 20px Gabarito,sans-serif;margin-right:auto}
+header button{background:none;color:inherit;padding:6px 12px}header button[aria-current=true]{background:var(--ondeep);color:#4a0d24}nav{display:flex;gap:4px}
+@media(max-width:600px){header{order:2;padding-bottom:env(safe-area-inset-bottom)}header b{display:none}nav{flex:1}nav button{flex:1;min-height:48px}body.talking header{display:none}.dock #text{font-size:16px}}
+</style>
+<header><div class="wrap"><b>Stammtisch</b><nav><button id="tab-home">Home</button><button id="tab-chats">Chats</button><button id="tab-review">Mistakes <span id="due"></span></button></nav></div></header>
+
+<style>
+#home .wrap{padding-block:28px 48px;display:grid;gap:24px}
+.top{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:end;justify-content:space-between}.top>div:first-child{flex:1 1 320px}.top p{margin-top:10px;max-width:46ch}
+.goal{flex:0 1 260px}.goal strong{font:800 34px/1 Gabarito,sans-serif}.bar{height:12px;border-radius:6px;background:var(--card);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--hot)}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.set label{font-size:14px;font-weight:600;display:grid;gap:4px}
+#people{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+#people button{padding:0;text-align:left;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;font-weight:400}
+#people button:hover svg{transform:translateY(-4px)}#people svg{display:block;width:100%;height:132px;transition:transform .2s}
+#people .t{padding:12px 16px 16px;display:grid;gap:4px;background:var(--card);flex:1;align-content:start;position:relative}#people .t span{font-size:15px}
+@media(max-width:520px){#people{grid-template-columns:1fr}#people button{flex-direction:row}#people svg{width:104px;height:auto;flex:none}}
+.own{background:var(--deep);color:var(--ondeep);border-radius:20px;padding:20px;display:grid;gap:12px}.own textarea{color:var(--ink)}
+</style>
+<main id="home"><div class="wrap">
+ <div class="top"><div><h1>Mit wem redest du heute?</h1><p>Pick someone and start talking. They stay in character, and every mistake you make is corrected beside your own sentence.</p></div>
+ <div class="goal"><strong id="mins">0</strong> of 20 min today<div class="bar"><i id="minbar" style="width:0"></i></div><small id="week"></small></div></div>
+<style>#setup{background:var(--card);border-radius:20px;padding:18px 20px}#setup summary{font:700 20px Gabarito,sans-serif;cursor:pointer;min-height:32px}#setup>div{display:grid;gap:12px;margin-top:12px}#setup label{display:grid;gap:4px;font-size:14px;font-weight:600}#setup select,#setup input,#setup .btns button{background:var(--bg)}#setup .btns .hot{background:var(--hot)}#setup a{color:inherit}</style>
+ <details id="setup"><summary>AI key, voice and backup</summary><div>
+  <p id="setupmsg">Stammtisch needs an AI service to talk to. You add your own key once and it stays in this browser.</p>
+  <label>AI service<select id="ai"><option value="gemini">Google Gemini (has a free tier)</option><option value="claude">Claude API (pay as you go)</option></select></label>
+  <p class="small" id="where"></p>
+  <label>Key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
+  <label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
+  <div class="btns"><button class="hot" id="savekey">Save and test</button><button id="dropkey">Remove key</button></div>
+  <p id="keymsg" role="status"></p>
+  <label>German voice<select id="voice"></select></label>
+  <div class="btns"><button id="tryvoice">Hear it</button><button id="export">Download backup</button><button id="import">Restore backup</button></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <p class="small">Chats and mistakes are stored only in this browser. Clearing its site data deletes them, so download a backup now and then. Backups never contain your key.</p>
+ </div></details>
+ <div class="set">
+  <label>Your level<select id="level"><option>A2</option><option selected>B1</option><option>B2</option><option>C1</option></select></label>
+  <label>Their speaking pace<select id="rate"><option value="0.8">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></label>
+  <label>Send after a pause of<select id="pause"><option value="2">2 seconds</option><option value="4" selected>4 seconds</option><option value="0">Only when I tap</option></select></label>
+  <label>Their words<select id="hide"><option value="0" selected>Show the text</option><option value="1">Hide it, I want to listen</option></select></label>
+ </div>
+ <div id="resume" hidden><button class="hot" id="resume-b"></button></div>
+ <style>.any{background:var(--deep);color:var(--ondeep);border-radius:20px;padding:18px 20px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}.any>div{flex:1 1 240px}.any p{margin-top:4px}</style>
+ <div class="any"><div><h2>No idea what to talk about?</h2><p>Get a random person with a random topic. They start.</p></div><button class="hot" id="any">Surprise me</button></div>
+ <h2>Start a new conversation</h2><div id="people"></div>
+ <form class="own" id="own"><h2>Your own situation</h2><label for="owntext">Who are they, where are you, and what do you want?</label><textarea id="owntext" rows="2" placeholder="My landlord. The heating has been broken for a week and I want a rent reduction."></textarea><div><button class="hot">Start this conversation</button></div></form>
+</div></main>
+
+<style>
+#talk{display:flex;flex-direction:column;overflow:hidden}
+.who{background:var(--card)}.who .wrap{display:flex;gap:12px;align-items:center;padding-block:8px}.who svg{width:56px;height:56px;border-radius:50%;flex:none}.who div div{flex:1}.who p{font-size:14px;line-height:1.35}.who .wrap>div{flex:1}#sound{width:44px;height:44px;flex:none}#back-home{display:flex;align-items:center;gap:4px;background:var(--bg);padding:8px 14px 8px 8px;flex:none}#back-home i{font-style:normal}@media(max-width:600px){#back-home{padding:8px}#back-home i{display:none}.who svg{width:44px;height:44px}#back-home svg{width:24px;border-radius:0}.who .wrap{gap:8px}}#back-home svg{width:22px;height:22px;border-radius:0}
+#log{flex:1;overflow-y:auto}#log .wrap{max-width:760px;padding-block:20px;display:grid;gap:16px}
+.m{max-width:88%;justify-self:start}.m.u{justify-self:end}
+.b{background:var(--card);border-radius:18px 18px 18px 4px;padding:12px 16px;font-size:18px}.u .b{background:var(--deep);color:var(--ondeep);border-radius:18px 18px 4px 18px}
+.b span{cursor:pointer;border-radius:4px}.b span:hover{background:var(--bg)}
+.b.veil{filter:blur(7px);user-select:none}
+.tr{padding:4px 16px 0;font-size:15px}
+.fix{border:2px solid var(--hot);border-radius:14px;padding:10px 14px;margin-top:6px;display:grid;gap:6px;font-size:15px}.fix .r{font-weight:600;font-size:17px}.fix del{color:var(--soft)}
+.ok{font-size:14px;text-align:right;padding:4px 8px;color:var(--soft)}
+#hints{display:grid;gap:8px}#hints button{text-align:left;font-weight:500}
+.dock{background:var(--deep);color:var(--ondeep);padding-block:12px max(12px,env(safe-area-inset-bottom))}.dock .wrap{max-width:760px;display:grid;gap:8px}
+.row{display:flex;gap:10px;align-items:center}.row textarea{color:var(--ink);resize:none;flex:1}
+#mic{width:64px;height:64px;border-radius:50%;padding:0;flex:none;display:grid;place-items:center}#mic svg{width:28px}#mic.on{animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ff6a4acc}100%{box-shadow:0 0 0 18px #ff6a4a00}}
+.dock .txt{color:var(--ondeep)}#status{font-size:14px;min-height:21px}
+</style>
+<main id="talk" hidden>
+ <div class="who"><div class="wrap"><button id="back-home" aria-label="Back to home"><svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><i>Home</i></button><span id="face"></span><div><h3 id="pname"></h3><p id="pgoal"></p></div><span id="sound" hidden></span><button id="end" class="hot">Finish</button></div></div>
+ <div id="log"><div class="wrap" id="msgs"></div></div>
+ <div class="dock"><div class="wrap">
+  <div id="hints"></div><div id="status" role="status"></div>
+  <form class="row" id="say"><button type="button" id="mic" class="hot" aria-label="Speak" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><textarea id="text" rows="2" lang="de" aria-label="Your answer" placeholder="Auf Deutsch antworten …"></textarea><button class="hot" id="send">Send</button></form>
+  <div class="row"><button class="txt" id="hint">I'm stuck</button><button class="txt" id="stopv" hidden>Stop voice</button></div>
+ </div></div>
+</main>
+
+<style>
+.chat{display:flex;gap:14px;align-items:center;text-align:left;width:100%;border-radius:18px;padding:10px 16px 10px 10px;font-weight:400}.chat svg{width:64px;height:64px;border-radius:14px;flex:none}.chat span{display:grid;flex:1}.chat b{font-size:18px}.old{display:grid;gap:16px}
+.mis{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:3px}.mis:first-of-type{border:0;padding-top:0}.mis .f{display:flex;gap:8px;align-items:start}.mis .f>div{flex:1}
+#chats .wrap,#report .wrap,#review .wrap{max-width:760px;padding-block:28px 48px;display:grid;gap:18px}
+.card{background:var(--card);border-radius:18px;padding:18px;display:grid;gap:8px}.card .r{font-weight:600;font-size:18px}.card del{color:var(--soft)}
+.li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:8px}.li>div{flex:1}
+.drill{background:var(--deep);color:var(--ondeep);padding:28px 22px;border-radius:22px;display:grid;gap:14px}.drill p{font-size:22px;line-height:1.3}.drill .small{font-size:15px;color:#f0b7c6}.drill input{color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:20px;width:min(380px,calc(100vw - 32px))}dialog::backdrop{background:#17030b99}dialog>div{display:grid;gap:10px}
+</style>
+<main id="report" hidden><div class="wrap" id="rep"></div></main>
+<main id="chats" hidden><div class="wrap" id="cha"></div></main>
+<main id="review" hidden><div class="wrap" id="rev"></div></main>
+<dialog id="dlg"><div id="dbody"></div></dialog>
+
+<script>
+/* Runs the app outside Claude: AI through your own key, speech through the browser. */
+{
+const get=k=>{try{return localStorage[k]||''}catch{return''}},put=(k,v)=>{try{localStorage[k]=v}catch{}};
+const AI={gemini:{model:'gemini-3.8-flash',spare:'gemini-3.5-flash-lite',where:'Create a free key at aistudio.google.com/apikey.'},claude:{model:'claude-sonnet-5-6',where:'Create a key at platform.claude.com and set a spending limit there.'}};
+const conf=()=>{const ai=get('st_ai')||'gemini';return{ai,key:get('st_key_'+ai),model:get('st_model_'+ai)||AI[ai].model}};
+async function call(c,input,o,model){
+ const msgs=typeof input=='string'?[{role:'user',content:input}]:input;let url,headers,body;
+ if(c.ai=='gemini'){url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;headers={'x-goog-api-key':c.key};
+  body={contents:msgs.map(m=>({role:m.role=='user'?'user':'model',parts:[{text:m.content}]})),generationConfig:{thinkingConfig:{thinkingLevel:'low'}}}}
+ else{url='https://api.anthropic.com/v1/messages';headers={'x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};body={model,max_tokens:4000,stream:true,output_config:{effort:'low'},messages:msgs}}
+ let res;try{res=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})}catch{throw{say:'No connection to the AI service. Check your internet and try again.'}}
+ if(!res.ok){let m='';try{m=(await res.json()).error?.message||''}catch{}
+  throw{status:res.status,say:res.status==429?'The AI service limit is reached for now. Wait a minute; on a free key the daily limit may be used up.':res.status==401||res.status==403||/api key/i.test(m)?'The AI service refused the key. Check it on the homepage under “AI key, voice and backup”.':res.status==404?`The model “${model}” was not found. Change it on the homepage under “AI key, voice and backup”.`:res.status>=500?'The AI service is overloaded. Try again in a moment.':'The AI service said: '+(m||res.status).toString().slice(0,200)}}
+ const rd=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',text='';
+ const line=l=>{if(!l.startsWith('data:'))return;let j;try{j=JSON.parse(l.slice(5))}catch{return}
+  if(j.type=='error'||j.error)throw{say:'The AI service stopped in the middle. Try again.'};
+  const d=c.ai=='gemini'?(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(''):j.delta?.type=='text_delta'?j.delta.text:'';
+  if(d){text+=d;o.onText?.({text,delta:d})}};
+ for(;;){const{value,done}=await rd.read();if(done)break;buf+=value;const p=buf.split(/\r?\n/);buf=p.pop();p.forEach(line)}line(buf);
+ if(!text.trim())throw{say:'The AI service sent an empty answer. Try again.'};return{text}}
+async function sample(input,o={}){const c=conf();if(!c.key)throw{say:'Add your AI key first: Home, then “AI key, voice and backup”.'};
+ try{return await call(c,input,o,c.model)}catch(e){const sp=AI[c.ai].spare;if(sp&&sp!=c.model&&(e.status==429||e.status>=500))return call(c,input,o,sp);throw e}}
+
+/* speaking */
+const syn=window.speechSynthesis,H=[],tell=(state,reason)=>H.forEach(h=>h({state,reason}));let job=0;
+const german=()=>syn?syn.getVoices().filter(v=>/^de/i.test(v.lang)):[];
+const tts=syn&&{onState:h=>{H.push(h)},stop:async()=>{job++;syn.cancel();tell('idle','stopped')},speak:(text,{voice='buttery',rate=1}={})=>new Promise((ok,no)=>{const me=++job;syn.cancel();const u=new SpeechSynthesisUtterance(text),v=german(),names=['buttery','airy','rounded','glassy'],n=Math.max(0,names.indexOf(voice));
+  u.lang='de-DE';u.rate=rate;u.pitch=[.85,1.12,.95,1.02][n];u.voice=v.find(x=>x.name==get('st_voice'))||v[n%(v.length||1)]||null;
+  u.onend=()=>{if(me==job)tell('idle','completed');ok({playedMs:0})};u.onerror=()=>{if(me==job)tell('idle','stopped');no({code:'stopped'})};window._u=u;tell('speaking');syn.speak(u)})};
+
+/* listening */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition,phone=/Android/i.test(navigator.userAgent);let dict=null;
+if(SR){const L={p:[],f:[],s:[]},say=(k,x)=>L[k].forEach(h=>h(x));let rec=null,want=false,text='',ended=null,fail='';
+ const go=()=>{rec=new SR();rec.lang='de-DE';rec.interimResults=true;rec.continuous=!phone;text='';
+  /* Android repeats earlier words in every result, so only the newest one counts there. */
+  rec.onresult=e=>{const a=[...e.results].map(x=>x[0].transcript.trim());text=phone?a[a.length-1]:a.join(' ');say('p',{text})};
+  rec.onerror=e=>{const x={'not-allowed':'not_granted','service-not-allowed':'not_granted','language-not-supported':'unavailable','audio-capture':'upstream_error',network:'upstream_error'}[e.error];if(x){fail=x;want=false}};
+  rec.onend=()=>{if(text)say('f',{text:' '+text});text='';say('p',{text:''});if(want){try{go();return}catch{fail='upstream_error'}}want=false;rec=null;say('s',{state:'idle',reason:fail||'stopped'});ended?.();ended=null};
+  rec.start()};
+ dict={onPartial:h=>{L.p.push(h)},onFinal:h=>{L.f.push(h)},onState:h=>{L.s.push(h)},
+  start:async()=>{if(rec)return;if(syn){job++;syn.cancel();tell('idle','interrupted')}want=true;fail='';try{go()}catch{want=false;rec=null;throw{code:'upstream_error'}}say('s',{state:'listening'})},
+  stop:()=>new Promise(ok=>{want=false;if(!rec)return ok();const t=setTimeout(()=>{const x=rec;if(x){x.onend();try{x.abort()}catch{}}},1500);ended=()=>{clearTimeout(t);ok()};rec.stop()})};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)dict.stop()})}
+window.claude={use:async n=>({sample,tts:tts||null,dictation:dict})[n]||null};
+
+/* settings */
+const $=i=>document.getElementById(i),show=()=>{const c=conf();$('ai').value=c.ai;$('key').value=c.key;$('model').value=c.model;$('where').textContent=AI[c.ai].where;if(!c.key)$('setup').open=true};
+$('ai').onchange=e=>{put('st_ai',e.target.value);$('keymsg').textContent='';show()};
+$('savekey').onclick=async()=>{const c=conf();put('st_key_'+c.ai,$('key').value.trim());put('st_model_'+c.ai,$('model').value.trim());$('keymsg').textContent='Testing …';navigator.storage?.persist?.().catch(()=>{});
+ try{await sample('Reply with the single word: Bereit');$('keymsg').textContent='It works. Pick someone and start talking.'}catch(e){$('keymsg').textContent=e.say||'That did not work.'}};
+$('dropkey').onclick=()=>{try{delete localStorage['st_key_'+conf().ai]}catch{}show();$('keymsg').textContent='Key removed from this browser.'};
+const voices=()=>{$('voice').replaceChildren(new Option('Automatic, varies by person',''),...german().map(v=>new Option(v.name,v.name)));$('voice').value=get('st_voice')};
+voices();if(syn)syn.onvoiceschanged=voices;$('voice').onchange=e=>put('st_voice',e.target.value);
+$('tryvoice').onclick=()=>tts?.speak('Hallo! Schön, dass du da bist. Worüber reden wir heute?').catch(()=>{});
+$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'stammtisch',items:JSON.parse(get('stammtischItems')||'[]')})],{type:'application/json'}));a.download='stammtisch-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!='stammtisch'||!Array.isArray(j.items))throw 0;const m=new Map(JSON.parse(get('stammtischItems')||'[]').map(i=>[i.id,i]));j.items.forEach(i=>{if(i&&typeof i.id=='string'&&'evs'.includes(i.t))m.set(i.id,i)});localStorage.stammtischItems=JSON.stringify([...m.values()]);location.reload()}catch{$('keymsg').textContent='That file is not a Stammtisch backup.'}};
+show();
+if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day=(t=Date.now())=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- partners ---------- */
+const P=[
+{id:'lena',n:'Lena',s:'Coffee and small talk',g:'Keep it going: ask her at least as much as she asks you.',v:'airy',bg:'#ff8f70',sk:'#f6c7a4',h:'#a33a16',hs:'long',c:'#2456c7',
+ r:'Lena, 27, a friend from Leipzig who works at a radio station. Warm, quick, a bit sarcastic. Casual du, natural spoken German (halt, eben, mal, krass).',
+ o:['Na, endlich! Ich hab schon mal bestellt. Erzähl, wie war deine Woche?','Hey, da bist du ja! Du siehst müde aus. Was hast du gestern noch gemacht?','Hi! Sag mal, hast du am Wochenende schon was vor?']},
+{id:'seidel',n:'Frau Dr. Seidel',s:'Job interview at a chip fab',g:'Convince her that you can own a process problem from start to finish.',v:'glassy',bg:'#9cc7ff',sk:'#f2cdb0',h:'#3b2b2b',hs:'bun',c:'#1c2a4a',
+ r:'Frau Dr. Seidel, 48, head of process integration at a semiconductor fab in Dresden, interviewing the user for a junior process integration role. Formal Sie. Precise, friendly but demanding: she asks for concrete examples (yield, SPC, lithography, etch, deposition, defects, shift work, teamwork) and digs into vague answers.',
+ o:['Guten Tag, schön, dass Sie da sind. Haben Sie gut hergefunden? Dann erzählen Sie doch bitte kurz, wer Sie sind und was Sie zu uns führt.','Guten Tag, nehmen Sie bitte Platz. Ich habe Ihren Lebenslauf gelesen. Warum gerade Prozessintegration?']},
+{id:'jonas',n:'Jonas',s:'Handover in the cleanroom',g:'Find out what went wrong with the lot and agree on who does what.',v:'rounded',bg:'#d8f0ff',sk:'#e9b48f',h:'#ffffff',hs:'hood',c:'#ffffff',
+ r:'Jonas, 31, technician in a cleanroom, handing the shift over to the user. Casual du, tired, short sentences, real lab vocabulary (Charge, Wafer, Belichtung, Ätzen, Schichtdicke, Anlage, Ausschuss). A lot has an out-of-spec oxide thickness and he only reveals details when asked.',
+ o:['Moin. Gut, dass du kommst. Wir haben ein Problem mit der letzten Charge.','Hey, kurz bevor ich gehe: Die Anlage hat heute Nacht zweimal Alarm gegeben.']},
+{id:'krause',n:'Herr Krause',s:'Appointment at the Bürgeramt',g:'Register your new address although one document is missing.',v:'buttery',bg:'#d9c7a8',sk:'#f0c3a5',h:'#9a9a9a',hs:'bald',c:'#6b6f4a',
+ r:'Herr Krause, 58, clerk at the Bürgeramt. Formal Sie, dry, by the book, not cruel. Uses office German (Wohnungsgeberbestätigung, Meldebescheinigung, Frist). The landlord confirmation is missing; he gives way only if the user argues politely and proposes a solution.',
+ o:['Guten Morgen. Nummer 47? Setzen Sie sich. Worum geht es?','Ja, bitte? Haben Sie einen Termin?']},
+{id:'tobi',n:'Tobi',s:'Viewing a shared flat',g:'Get the room, and find out about costs, cleaning and noise.',v:'rounded',bg:'#ffd84d',sk:'#c98d63',h:'#241510',hs:'curly',c:'#c2264e',
+ r:'Tobi, 25, showing the user a room in his WG. Casual du, chatty and curious. Twenty other people want the room, so he asks about habits, cooking, parties and cleaning, and is honest about flaws only when asked.',
+ o:['Hi, komm rein! Schuhe kannst du anlassen. Also, das hier wäre das Zimmer. Was sagst du?','Hey, schön, dass es geklappt hat! Magst du was trinken? Und dann erzähl mal was von dir.']},
+{id:'praxis',n:'Frau Arslan',s:'Phoning a doctor\'s office',g:'Get an appointment this week and spell your name clearly.',v:'glassy',bg:'#b9e6da',sk:'#dba47c',h:'#2a1a16',hs:'long',c:'#ffffff',
+ r:'Frau Arslan, receptionist at a GP practice, on the phone. Formal Sie, busy, fast, helpful. The practice is full; she asks for name, spelling, insurance, reason and whether it is urgent, and sometimes mishears so the user must repeat.',
+ o:['Hausarztpraxis Doktor Lindner, Arslan am Apparat, guten Tag. Was kann ich für Sie tun?']},
+{id:'hilde',n:'Oma Hilde',s:'Stories over cake',g:'Tell her a story from your childhood in the past tense.',v:'airy',bg:'#c9b6ff',sk:'#f7d3bd',h:'#f1eef5',hs:'bun',c:'#7a2f6d',
+ r:'Hilde, 81, the neighbour. Uses du, patient and simple clear German, tells short anecdotes from earlier times and asks "und wie war das bei euch?". Draws out stories in Perfekt and Präteritum.',
+ o:['Komm, setz dich, Kind. Es gibt Pflaumenkuchen. Was habt ihr zu Hause früher sonntags gegessen?','Ach, schön, dass du Zeit hast. Sag mal, wie war das, als du klein warst?']},
+{id:'murat',n:'Murat',s:'A friendly argument',g:'Hold your opinion for five turns with weil, obwohl and trotzdem.',v:'buttery',bg:'#8ee0ef',sk:'#c68a5e',h:'#17110f',hs:'beard',c:'#f2542d',
+ r:'Murat, 35, loves debating. Casual du. He picks an everyday topic (home office, cars in cities, phones in school, living in the city or the country) and always takes the other side with good arguments. Never insulting. Avoids party politics.',
+ o:['Ich sag\'s dir ganz ehrlich: Homeoffice macht die Leute einsam. Oder siehst du das anders?','Also ich finde, Autos gehören nicht in die Innenstadt. Punkt. Und du?']}];
+const face=p=>{const H={long:`<path d="M58 62c0-34 84-34 84 0v66H58z" fill="${p.h}"/>`,bun:`<circle cx="100" cy="24" r="17" fill="${p.h}"/><path d="M62 74c-6-52 82-52 76 0z" fill="${p.h}"/>`,curly:[62,76,92,108,124,138].map((x,i)=>`<circle cx="${x}" cy="${[56,42,34,34,42,56][i]}" r="17" fill="${p.h}"/>`).join(''),bald:`<path d="M60 84c-6-20 0-32 8-34v34zM140 84c6-20 0-32-8-34v34z" fill="${p.h}"/>`,beard:`<path d="M64 66c-6-44 78-44 72 0z" fill="${p.h}"/>`,hood:`<path d="M50 136V74c0-60 100-60 100 0v62z" fill="${p.h}"/><path d="M128 40c22 14 22 34 22 96h-18z" fill="#c9d8e4"/>`}[p.hs]||'';
+return `<svg viewBox="0 0 200 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="200" height="150" fill="${p.bg}"/>${H}<path d="M36 150c0-34 26-42 64-42s64 8 64 42z" fill="${p.c}"/><path d="M100 108c38 0 64 8 64 42h-34c0-20-10-34-30-42z" fill="#000" opacity=".13"/><path d="M86 92h28v20c-6 10-22 10-28 0z" fill="${p.sk}"/><ellipse cx="100" cy="74" rx="31" ry="36" fill="${p.sk}"/><path d="M110 40c30 10 28 60-6 70 14-20 16-46 6-70z" fill="#000" opacity=".08"/>${p.hs=='beard'?`<path d="M69 78c2 44 60 44 62 0-8 10-14 10-31 10s-23 0-31-10z" fill="${p.h}"/>`:''}${/long|bun|curly|beard/.test(p.hs)?`<path d="M68 66c2-30 62-30 64 0-20-4-30-14-36-18-6 8-16 14-28 18z" fill="${p.h}"/>`:''}${p.hs=='hood'?`<path d="M69 80h62c0 40-62 40-62 0z" fill="#d3e6f2"/>`:`<path d="M90 92q10 8 20 0" stroke="#7a2030" stroke-width="3" fill="none" stroke-linecap="round"/>`}<circle cx="88" cy="72" r="3.4" fill="#26130f"/><circle cx="112" cy="72" r="3.4" fill="#26130f"/>${/seidel|krause|hilde/.test(p.id)?`<g fill="none" stroke="#26130f" stroke-width="2.4"><circle cx="87" cy="72" r="10"/><circle cx="113" cy="72" r="10"/><path d="M97 72h6"/></g>`:''}</svg>`};
+const own=t=>({id:'own',n:'Your situation',s:t,g:t,v:'buttery',bg:'#ff8f70',sk:'#e9b48f',h:'#4a0d24',hs:'curly',c:'#2456c7',r:'Play the other person in this situation described by the user (choose a fitting name, personality, and du or Sie): '+t,o:null});
+
+/* ---------- state ---------- */
+let S={view:'home',T:null,cfg:{level:'B1',rate:'1',pause:'4',hide:'0'}};
+try{const x=JSON.parse(localStorage.stammtisch||'null');if(x)S={...S,...x,cfg:{...S.cfg,...x.cfg}}}catch{}
+const keep=()=>{try{localStorage.stammtisch=JSON.stringify(S)}catch{}};
+let items=new Map(),sample=null,dict=null,tts=null,col=null,busyT=null,find='',kind='all',mic='idle',rep=null;
+const caps=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+const ready={sample:caps('sample').then(x=>sample=x),
+ store:Promise.all([caps('db'),caps('user')]).then(async([db,u])=>{const id=u&&await u.id();if(!db||!id)throw 0;col=db.collection('data/users/'+id);
+  col.onSnapshot(q=>{q.docs.forEach(d=>items.set(d.id,{...d.data(),id:d.id}));paint()},()=>note('Saved mistakes could not be loaded.'))})
+  .catch(()=>{try{JSON.parse(localStorage.stammtischItems||'[]').forEach(i=>items.set(i.id,i))}catch{}paint()})};
+let chain=ready.store;
+const local=()=>{if(!col)try{localStorage.stammtischItems=JSON.stringify([...items.values()])}catch{}};
+const put=i=>{items.set(i.id,i);const c=structuredClone(i);chain=chain.then(()=>col?col.doc(i.id).set(c):local()).catch(()=>note('That could not be saved.'));paint()};
+const del=id=>{items.delete(id);chain=chain.then(()=>col?col.doc(id).delete():local()).catch(()=>{});paint()};
+const cards=()=>[...items.values()].filter(i=>i.t=='e'||i.t=='v'),due=()=>cards().filter(i=>i.due<=Date.now()).sort((a,b)=>a.due-b.due);
+const busy=()=>!!busyT&&busyT===S.T,when=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const chats=()=>[...items.values()].filter(i=>i.t=='s').sort((a,b)=>b.at-a.at);
+const learn=(t,wrong,right,why,x={})=>{if(!right)return;const old=cards().find(i=>i.right.toLowerCase()==right.toLowerCase());
+ if(old)put({...old,...x,at:Date.now(),box:0,due:Date.now(),n:(old.n||1)+1});else put({id:'c-'+uid(),t,wrong:wrong||'',right,why:why||'',box:0,due:Date.now(),n:1,at:Date.now(),...x})};
+
+/* ---------- Claude ---------- */
+const why=e=>e?.say?e.say:e?.code=='rate_limited'?'Too many requests just now. Wait a minute, then try again.':e?.code=='not_granted'?'The AI service refused the key.':'No answer came through. Try again.';
+const ask=async(inp,o={})=>{await ready.sample;if(!sample)throw{code:'none'};return sample(inp,{modelTier:'default',cache:false,...o})};
+const json=async p=>{const t=(await ask(p+'\nAnswer with JSON only, no code fence.')).text;return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))};
+const sys=T=>`You are a conversation partner in a German speaking-practice app. Stay fully in character.
+CHARACTER: ${T.p.r}
+SITUATION GOAL FOR THE USER: ${T.p.g}
+USER LEVEL: ${S.cfg.level} (CEFR). Speak German just at or slightly above it. If the user struggles, simplify; if they are fluent, stretch them.
+RULES FOR YOUR REPLY: German only. 1 to 3 short spoken sentences, no lists, no markdown, no stage directions. React to what they really said, with opinions, surprise, disagreement or detail of your own. Usually leave them something to respond to, but do not end every turn with a question. Never praise their German and never correct them in the reply. If a sentence is unintelligible, ask in character. If they use English, understand it and go on in German.
+Known weak points of the user; create natural chances to use them, without mentioning them: ${due().slice(0,8).map(i=>i.right).join(' | ')||'none yet'}
+
+AFTER THE REPLY write a line with only ### and then JSON on the user's LAST message:
+{"fixed":"their whole message in correct German, or empty if it was already correct","errors":[{"wrong":"their words","right":"corrected short phrase, reusable","why":"one short plain English reason"}],"better":"how a native would say it, only if clearly different from fixed, else empty"}
+Flag every real mistake (gender, case, word order, verb form, preposition, wrong word), at most 4, most important first. English words they used count: give the German. The message may be a speech transcript: ignore punctuation, capitals, filler words and obvious mishearings. Never invent a mistake; correct colloquial German is correct.`;
+const convo=T=>{const a=[{role:'user',content:sys(T)+'\n\nBegin the conversation.'}];
+ T.m.slice(-24).forEach((m,i)=>{if(!i&&m.r=='u')a.push({role:'assistant',content:'Ja?'});a.push({role:m.r=='u'?'user':'assistant',content:m.x})});return a};
+
+async function reply(){
+ const T=S.T,mine=T.m[T.m.length-1];busyT=T;T.err='';const bot={r:'a',x:'',live:1};let spoke=false;T.m.push(bot);drawTalk();
+ const text=t=>t.split('###')[0].trim(),here=()=>S.view=='talk'&&S.T===T;
+ try{const msgs=convo({...T,m:T.m.slice(0,-1)});if(mine?.r=='u')msgs[msgs.length-1].content+='\n\n[App note: answer in character first, then ### and the JSON.]';
+  const res=await ask(msgs,{onText:({text:t})=>{if(/^Thinking/.test(t))return;bot.x=text(t);const b=here()&&$('live');if(b){b.textContent=bot.x;down()}if(!spoke&&here()&&t.includes('###')&&bot.x){spoke=true;voice(bot.x)}}});
+  bot.x=text(res.text);if(!bot.x)throw 0;if(!spoke&&here())voice(bot.x);
+  if(mine?.r=='u'){try{const j=res.text.split('###')[1],f=JSON.parse(j.slice(j.indexOf('{'),j.lastIndexOf('}')+1));mine.f={fixed:f.fixed||'',better:f.better||'',errors:(f.errors||[]).slice(0,4)};mine.f.errors.forEach(e=>learn('e',e.wrong,e.right,e.why,{said:mine.x,full:mine.f.fixed,who:T.p.n}))}catch{mine.f=null}}
+ }catch(e){T.m.splice(T.m.indexOf(bot),1);T.err=why(e)}
+ delete bot.live;if(busyT===T)busyT=null;tick(T);keep();if(here())drawTalk();
+}
+function tick(T){const n=Date.now(),add=Math.min(n-T.last,90000)/6e4;T.min+=add;T.last=n;const u=T.m.filter(m=>m.r=='u');if(!u.length)return;
+ const old=items.get('s-'+T.id)||{},days={...old.days||(old.day?{[old.day]:old.min}:{})};days[day()]=+((days[day()]||0)+(old.t?add:T.min)).toFixed(2);
+ put({...old,id:'s-'+T.id,t:'s',day:day(),days,who:T.p.n,p:T.p,m:T.m.filter(m=>!m.live).map(({live,show,...m})=>m),min:+T.min.toFixed(2),words:u.reduce((a,m)=>a+m.x.split(/\s+/).length,0),bad:u.reduce((a,m)=>a+(m.f?.errors.length||0),0),at:n})}
+
+/* ---------- voice ---------- */
+function voice(x,rate){if(!tts||mic!='idle')return;tts.speak(x.slice(0,1900),{voice:S.T?.p.v||'buttery',language:'de-DE',rate:+(rate||S.cfg.rate)}).catch(e=>{if(e?.code=='rate_limited')note('Voice is over its limit for now. The text still works.');if(e?.code=='not_granted'||e?.code=='unavailable'){tts=null;drawTalk()}})}
+caps('tts').then(t=>{tts=t;if(!t)return;t.soundButton?.($('sound'),{tone:'light'}).then(own=>{$('sound').hidden=!own}).catch(()=>{});t.onState(({state})=>$('stopv').hidden=state=='idle');if(S.view=='talk')drawTalk()});
+let timer,base='';const quiet=()=>{clearTimeout(timer);if(+S.cfg.pause&&$('text').value.trim())timer=setTimeout(finish,S.cfg.pause*1000)};
+async function finish(){clearTimeout(timer);if(mic!='listening')return;try{await dict.stop()}catch{}send()}
+caps('dictation').then(d=>{dict=d;if(!d){note(/Android/i.test(navigator.userAgent)?'For the big mic button, open this page in Chrome. Here, tap the mic on your keyboard.':'Voice input needs Chrome or Edge. Here, use the mic on your keyboard or type.');return}
+ $('mic').hidden=false;
+ d.onPartial(({text})=>{$('text').value=(base+(text?' '+text:'')).trim();quiet()});
+ d.onFinal(({text})=>{base=(base+text).trim();$('text').value=base;quiet()});
+ d.onState(({state,reason})=>{mic=state;$('mic').classList.toggle('on',state=='listening');$('mic').setAttribute('aria-label',state=='idle'?'Speak':'Finish and send');
+  note(state=='listening'?(+S.cfg.pause?'Listening. A pause sends it.':'Listening. Tap again to send.'):state=='starting'?'Opening the microphone …':'');
+  if(state=='idle'){clearTimeout(timer);if(reason=='unavailable'){$('mic').hidden=true;note('German voice input is not available on this account. You can type.')}if(reason=='not_granted')note('The microphone is blocked for this page. You can type.')}})});
+$('mic').onclick=()=>{if(mic=='listening')return finish();if(mic!='idle'||busy())return;base=$('text').value.trim();dict.start({language:'de'}).catch(e=>{if(e?.code=='rate_limited'||e?.code=='upstream_error')note('The microphone did not start. Tap again.')})};
+$('stopv').onclick=()=>tts?.stop().catch(()=>{});
+
+/* ---------- talk ---------- */
+const note=t=>$('status').textContent=t,down=()=>$('log').scrollTop=1e9;
+function start(p){S.T={id:uid(),p,m:[],min:0,last:Date.now(),err:''};go('talk');$('hints').innerHTML='';if(p.o){const x=p.o[Math.random()*p.o.length|0];S.T.m.push({r:'a',x});drawTalk();voice(x);keep()}else reply()}
+function send(){const x=$('text').value.trim();if(!x||busy()||!S.T)return;$('text').value=base='';$('hints').innerHTML='';S.T.m.push({r:'u',x});keep();reply()}
+$('say').onsubmit=e=>{e.preventDefault();mic=='listening'?finish():send()};
+$('text').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('say').requestSubmit()}};
+const fixed=f=>!f?'':f.errors.length||f.fixed?`<div class="fix"><div class="r" lang="de">${esc(f.fixed)}</div>${f.errors.map(e=>`<div><del>${esc(e.wrong)}</del> → <b>${esc(e.right)}</b>. ${esc(e.why)}</div>`).join('')}${f.better?`<div>A native would say: <b lang="de">${esc(f.better)}</b></div>`:''}${f.errors.length?'<small>Saved in Mistakes</small>':''}</div>`:`<div class="ok">Correct.${f.better?` More natural: <b lang="de">${esc(f.better)}</b>`:''}</div>`;
+function drawTalk(){const T=S.T;if(!T)return;$('face').innerHTML=face(T.p);$('pname').textContent=T.p.n;$('pgoal').textContent=T.p.g;
+ $('msgs').innerHTML=T.m.map((m,i)=>m.r=='u'?`<div class="m u"><div class="b" lang="de">${esc(m.x)}</div>${fixed(m.f)}</div>`:m.live?`<div class="m"><div class="b ${S.cfg.hide=='1'&&tts?'veil':''}" id="live" lang="de">${esc(m.x)||'…'}</div></div>`:
+ `<div class="m"><div class="b ${S.cfg.hide=='1'&&!m.show&&tts?'veil':''}" lang="de">${m.x.split(/(\s+)/).map(w=>/\S/.test(w)?`<span data-w="${i}">${esc(w)}</span>`:w).join('')}</div>${m.en?`<div class="tr">${esc(m.en)}</div>`:''}<div>${S.cfg.hide=='1'&&!m.show&&tts?`<button class="txt" data-show="${i}">Show text</button>`:''}${tts?`<button class="txt" data-play="${i}">Again</button><button class="txt" data-slow="${i}">Slower</button>`:''}${m.en?'':`<button class="txt" data-en="${i}">Translate</button>`}</div></div>`).join('')
+ +(T.err?`<div class="card"><p>${esc(T.err)}</p><div><button class="hot" data-retry="1">Try again</button></div></div>`:'')+(T.m.length==1&&!T.err?'<small>Tap any of their words to look it up.</small>':'');
+ $('send').disabled=$('mic').disabled=$('hint').disabled=busy();down()}
+$('msgs').onclick=async e=>{const d=e.target.dataset,T=S.T;
+ if(d.play)voice(T.m[d.play].x);if(d.slow)voice(T.m[d.slow].x,.7);if(d.show){T.m[d.show].show=1;drawTalk()}
+ if(d.retry&&!busy())reply();
+ if(d.en){e.target.textContent='Translating …';try{T.m[d.en].en=(await ask('Translate into natural English. Output only the translation:\n'+T.m[d.en].x,{cache:true})).text}catch(x){note(why(x))}drawTalk()}
+ if(d.w){const w=e.target.textContent.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,'');if(w)look(w,T.m[d.w].x)}};
+async function look(w,ctx){$('dbody').innerHTML=`<h2>${esc(w)}</h2><p>Looking it up …</p>`;$('dlg').showModal();
+ try{const j=await json(`German word "${w}" in this sentence: "${ctx}". Give {"base":"dictionary form (noun with article and plural, verb with Perfekt; if separable, the whole verb)","en":"meaning here","ex":"one short new German example sentence"}`);
+  $('dbody').innerHTML=`<h2 lang="de">${esc(j.base)}</h2><p>${esc(j.en)}</p><p lang="de"><i>${esc(j.ex)}</i></p><div class="btns"><button class="hot" id="wsave">Save for review</button><button id="wclose">Close</button></div>`;
+  $('wsave').onclick=()=>{learn('v',j.en,j.base,j.ex);$('dlg').close()}}catch(x){$('dbody').innerHTML=`<p>${esc(why(x))}</p><button id="wclose">Close</button>`}
+ $('wclose').onclick=()=>$('dlg').close()}
+$('dlg').onclick=e=>{if(e.target==$('dlg'))$('dlg').close()};
+$('hint').onclick=async()=>{const T=S.T;$('hint').disabled=true;note('Finding something you could say …');
+ try{const j=await json(`A ${S.cfg.level} German learner is stuck in this conversation. Their goal: ${T.p.g}\n${T.m.slice(-6).map(m=>(m.r=='u'?'Learner: ':'Partner: ')+m.x).join('\n')}\n${$('text').value?'They are trying to say: '+$('text').value+'\n':''}Offer three different things they could say next, short, from easy to ambitious: {"h":[{"de":"","en":""}]}`);
+  $('hints').innerHTML=j.h.slice(0,3).map(h=>`<button lang="de">${esc(h.de)}<br><small lang="en">${esc(h.en)}</small></button>`).join('');note('Say one of these aloud, or make your own version.')}catch(x){note(why(x))}$('hint').disabled=busy()};
+$('hints').onclick=e=>{const b=e.target.closest('button');if(b)voice(b.firstChild.textContent)};
+const feedback=j=>`<div class="card"><p>${esc(j.goal)}</p><p>${esc(j.strong)}</p></div>${(j.patterns||[]).length?`<div class="card"><h2>Work on this</h2>${j.patterns.map(p=>`<div class="li"><div><b>${esc(p.what)}</b><br>${esc(p.fix)}<br><i lang="de">${esc(p.ex)}</i></div></div>`).join('')}</div>`:''}<div class="card"><h2>Phrases to steal</h2>${(j.phrases||[]).map(p=>`<div class="li"><div><b lang="de">${esc(p.de)}</b><br>${esc(p.en)}</div><button data-de="${esc(p.de)}" data-e="${esc(p.en)}">Save</button></div>`).join('')}</div><div class="card"><h2>Next time</h2><p>${esc(j.next)}</p></div>`;
+$('end').onclick=async()=>{const T=S.T;if(busy())return;tts?.stop().catch(()=>{});if(mic!='idle')dict.stop().catch(()=>{});
+ const mine=T.m.filter(m=>m.r=='u');if(!mine.length){S.T=null;keep();return go('home')}
+ const words=mine.reduce((a,m)=>a+m.x.split(/\s+/).length,0),clean=mine.filter(m=>m.f&&!m.f.errors.length).length,checked=mine.filter(m=>m.f).length;
+ const head=`<h1>Gut, das war's.</h1><p>${mine.length} ${mine.length==1?'turn':'turns'} with ${esc(T.p.n)}, ${words} German words from you, ${clean} of ${checked} checked turns without a mistake.</p>`;
+ rep=head+'<p>Writing your feedback …</p>';go('report');
+ try{const j=await json(`You are an honest, exact German coach. Learner level setting: ${S.cfg.level}. Goal of the role play: ${T.p.g}\nTranscript:\n${T.m.map(m=>(m.r=='u'?'Learner: ':'Partner: ')+m.x).join('\n')}\nGive feedback in English: {"goal":"did they reach the goal, one sentence","strong":"one specific thing they did well, quoting them","patterns":[{"what":"mistake pattern","fix":"rule in one sentence","ex":"correct German example"}],"phrases":[{"de":"useful phrase for this situation they did not use","en":""}],"next":"one concrete thing to try next time"}. At most 3 patterns, only ones really in the transcript; exactly 4 phrases. Do not flatter.`);
+  rep=head+feedback(j);const it=items.get('s-'+T.id);if(it)put({...it,rep:j});if(S.T===T)S.T=null;
+ }catch(x){rep=head+`<div class="card"><p>${esc(why(x))} The chat and its corrections are saved.</p><div><button id="back">Back to the conversation</button></div></div>`}
+ rep+='<div class="btns"><button class="hot" id="new">New conversation</button><button id="torev">See my mistakes</button></div>';keep();if(S.view=='report')go('report')};
+const steal=b=>{if(b.dataset.de){learn('v',b.dataset.e,b.dataset.de,'');b.textContent='Saved';b.disabled=true}};
+$('rep').onclick=e=>{const b=e.target;steal(b);if(b.id=='new'){S.T=null;go('home')}if(b.id=='torev')go('review');if(b.id=='back')go('talk')};
+
+/* ---------- review ---------- */
+let open=false,cur=null;const gap=[0,1,3,7,16,35];
+function drawRev(){const q=due(),all=cards();if(!cur||!items.has(cur)||!open)cur=q[0]?.id;const c=items.get(cur);
+ const typed=$('try')?.value||'';
+ $('rev').innerHTML=`<h1>${q.length?q.length+' to review':'Nothing due'}</h1>`+(c?`<div class="drill"><span class="small">${c.t=='e'?'You said this. Say it correctly, out loud.':'Say this in German, out loud.'}</span><p>${esc(c.wrong)}</p>${open?`<p lang="de"><b>${esc(c.right)}</b></p><span class="small">${esc(c.why)}</span><div class="btns"><button id="again">Not yet</button><button class="hot" id="got">I had it</button>${tts?'<button id="hear">Hear it</button>':''}</div>`:`<input id="try" lang="de" autocomplete="off" aria-label="Your answer (optional)" placeholder="Type it too, if you like"><div><button class="hot" id="reveal">Show answer</button></div>`}</div>`:`<p>${all.length?'Everything is scheduled for later. Go and make some new mistakes.':'Mistakes from your conversations and words you save collect here, and come back after 1, 3, 7, 16 and 35 days.'}</p>`)
+ +(all.length?`<div class="card"><h2>Notebook</h2><div class="btns"><select id="kind" aria-label="Show" style="flex:1 1 150px;width:auto"><option value="all">Mistakes and words</option><option value="e">Mistakes only</option><option value="v">Saved words only</option></select><input id="find" type="search" aria-label="Search" placeholder="Search" style="flex:1 1 150px;width:auto"><button id="copy" style="background:var(--bg)">Copy all</button></div><div id="list" class="old"></div></div>`:'');
+ if(all.length){$('kind').value=kind;$('find').value=find;list()}
+ if(typed&&$('try'))$('try').value=typed}
+const pick=()=>cards().filter(i=>(kind=='all'||i.t==kind)&&(i.wrong+i.right+i.why+(i.said||'')).toLowerCase().includes(find.toLowerCase())).sort((a,b)=>(b.at||0)-(a.at||0));
+function list(){const l=pick();$('list').innerHTML=l.slice(0,200).map(i=>`<div class="mis"><div class="f"><div>${i.t=='e'?`<del lang="de">${esc(i.wrong)}</del> → `:''}<b lang="de">${esc(i.right)}</b>${i.t=='v'?': '+esc(i.wrong):''}</div><button class="txt" data-del="${esc(i.id)}">Remove</button></div>${i.why?`<div>${esc(i.why)}</div>`:''}${i.full?`<div class="small">You said: <span lang="de">${esc(i.said)}</span><br>Correct: <span lang="de">${esc(i.full)}</span></div>`:''}<small>${[i.who,i.at&&when(i.at),i.n>1&&i.n+' times',i.box>=3&&'nearly learned'].filter(Boolean).map(esc).join(', ')}</small></div>`).join('')||'<p>Nothing matches.</p>'}
+$('rev').oninput=e=>{if(e.target.id=='find'){find=e.target.value;list()}if(e.target.id=='kind'){kind=e.target.value;list()}};
+/* ---------- past chats ---------- */
+let sure=false;
+function drawChats(){const c=items.get(S.open);if(!c){const l=chats();$('cha').innerHTML=`<h1>Your chats</h1>`+(l.map(c=>`<button class="chat" data-o="${esc(c.id)}">${face(c.p||P.find(p=>p.n==c.who)||own(''))}<span><b>${esc(c.who)}</b>${c.p?.id=='own'||c.p?.s=='Random topic'?esc(c.p.g.slice(0,90)):''}<small>${when(c.at)}, ${c.words} words${c.bad!=null?`, ${c.bad} ${c.bad==1?'mistake':'mistakes'}`:''}</small></span></button>`).join('')||'<p>Every conversation is saved here with its corrections, so you can read it again or carry on.</p><div><button class="hot" id="cnew">Start a conversation</button></div>');return}
+ $('cha').innerHTML=`<div><button id="cback">All chats</button></div><h1>${esc(c.who)}</h1><p>${when(c.at)}, ${c.words} words, ${Math.max(1,Math.round(c.min))} min</p><div class="btns">${c.m?'<button class="hot" id="cgo">Continue this chat</button>':''}<button id="cnew">New conversation</button><button id="cdel">${sure?'Tap again to delete':'Delete chat'}</button></div>${c.rep?feedback(c.rep):''}${c.m?`<h2>Conversation</h2><div class="old">${c.m.map(m=>m.r=='u'?`<div class="m u"><div class="b" lang="de">${esc(m.x)}</div>${fixed(m.f)}</div>`:`<div class="m"><div class="b" lang="de">${esc(m.x)}</div></div>`).join('')}</div>`:'<p>Only the totals were saved for this early chat.</p>'}`}
+$('cha').onclick=e=>{const b=e.target.closest('button');if(!b)return;steal(b);const c=items.get(S.open);
+ if(b.dataset.o){S.open=b.dataset.o;sure=false;drawChats();$('chats').scrollTop=0;keep()}if(b.id=='cback'){S.open=null;sure=false;drawChats()}if(b.id=='cnew')go('home');
+ if(b.id=='cdel'){if(!sure){sure=true;b.textContent='Tap again to delete'}else{if(S.T&&'s-'+S.T.id==c.id)S.T=null;S.open=null;sure=false;del(c.id);drawChats()}}
+ if(b.id=='cgo'){if(!S.T||'s-'+S.T.id!=c.id)S.T={id:c.id.slice(2),p:c.p,m:structuredClone(c.m),min:c.min,last:Date.now(),err:c.m[c.m.length-1].r=='u'?'The last answer is missing.':''};$('hints').innerHTML='';go('talk')}};
+const rate=ok=>{const i=items.get(cur),box=ok?Math.min(i.box+1,5):0;open=false;put({...i,box,due:Date.now()+(ok?gap[box]*864e5-36e5*4:6e4)});cur=null;drawRev()};
+$('rev').onclick=e=>{const b=e.target;if(b.id=='reveal'){open=true;drawRev()}if(b.id=='got')rate(1);if(b.id=='again')rate(0);if(b.id=='hear')voice(items.get(cur).right);if(b.id=='copy')navigator.clipboard.writeText(pick().map(i=>i.t=='e'?`${i.wrong} → ${i.right} (${i.why})`:`${i.right} = ${i.wrong}`).join('\n')).then(()=>b.textContent='Copied',()=>b.textContent='Copying is blocked');if(b.dataset.del){if(b.dataset.del==cur)open=false;del(b.dataset.del);drawRev()}};
+$('rev').onkeydown=e=>{if(e.target.id=='try'&&e.key=='Enter')$('reveal').click()};
+
+/* ---------- shell ---------- */
+function paint(){const n=due().length;$('due').textContent=n?`(${n})`:'';const ss=[...items.values()].filter(i=>i.t=='s'),m=ss.filter(s=>s.days?s.days[day()]:s.day==day()).reduce((a,s)=>a+(s.days?s.days[day()]:s.min),0),wk=ss.filter(s=>s.at>Date.now()-7*864e5);
+ $('mins').textContent=Math.round(m);$('minbar').style.width=Math.min(100,m*5)+'%';$('week').textContent=wk.length?`${wk.length} ${wk.length==1?"conversation":"conversations"}, ${wk.reduce((a,s)=>a+s.words,0)} words in 7 days`:'';
+ if(S.view=='review'&&!/^(try|find|kind)$/.test(document.activeElement?.id))drawRev();if(S.view=='chats'&&!S.open)drawChats()}
+function go(v){if(v!='talk'&&S.view=='talk'){tts?.stop().catch(()=>{});if(mic!='idle')dict?.stop().catch(()=>{})}
+ if(v=='talk'&&!S.T||v=='report'&&!rep)v='home';S.view=v;for(const i of['home','talk','report','chats','review'])$(i).hidden=i!=v;for(const i of['home','chats','review'])$('tab-'+i).setAttribute('aria-current',v==i);document.body.classList.toggle('talking',v=='talk');if(location.hash.slice(1)!=v)try{location.hash=v}catch{}if(v=='chats')drawChats();
+ $('resume').hidden=!S.T;if(S.T)$('resume-b').textContent='Continue with '+S.T.p.n;if(v=='talk'){S.T.last=Date.now();drawTalk()}if(v=='report')$('rep').innerHTML=rep;if(v=='review'){open=false;drawRev()}keep()}
+$('tab-home').onclick=()=>go('home');$('back-home').onclick=()=>go('home');$('tab-chats').onclick=()=>{S.open=null;go('chats')};addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v!=S.view&&/^(home|talk|report|chats|review)$/.test(v))go(v)});
+$('tab-review').onclick=()=>go('review');$('resume-b').onclick=()=>go('talk');
+for(const k of['level','rate','pause','hide'])$(k).onchange=e=>{S.cfg[k]=e.target.value;keep()};
+$('people').innerHTML=P.map((p,i)=>`<button data-p="${i}">${face(p)}<div class="t"><h3>${esc(p.n)}</h3><b>${esc(p.s)}</b><span>${esc(p.g)}</span></div></button>`).join('');
+const Q=[['the strangest thing that happened to them this week','Tell a strange or funny story of your own.'],['a film or series they just finished and did not like','Describe something you watched and say why it was good or bad.'],['a trip that went completely wrong','Tell what went wrong on one of your trips.'],['what to cook tonight with only three things in the fridge','Agree on a dish and explain how to make it.'],['winning 10,000 euros that must be spent in one day','Explain your plan and defend it.'],['a neighbour who is far too loud','Give advice and say what you would do.'],['moving to a small village','Say what speaks for and against it.'],['the worst present they ever got','Talk about a good and a bad present you got.'],['a habit they want to give up','Compare habits and suggest something that works.'],['whether people should be reachable on their phone all the time','Give your opinion with two reasons.'],['a skill they would love to learn in a month','Explain something you can do, step by step.'],['what surprised visitors most about Germany','Compare it with the place you grew up.'],['a rainy Sunday with no plans','Plan the day together.'],['a mix-up with a parcel that belongs to somebody else','Decide together what to do with it.'],['the best meal of their life','Describe a dish from home so that they can taste it.'],['meeting a famous person in a lift','Say who you would like to meet and what you would ask.'],['a time machine that works only once','Choose a time and give your reasons.'],['starting to do sport again after years','Give tips and talk about your own routine.'],['a lost wallet they found on the tram','Say what you would do and why.'],['their first job and first boss','Talk about your first job or a project you did.'],['whether robots should look after old people','Weigh up both sides, then decide.'],['a birthday party they have to organise by Saturday','Help with place, food and guests.'],['a tiny lie that got out of hand','Tell about a misunderstanding of your own.'],['their dream flat','Describe your dream flat room by room.'],['a German word they find ridiculous','Explain a funny word or saying from your language.'],['a train delay of three hours','Pass the time and make a new plan.']];
+const R={lena:'Lena, 27, a friend from Leipzig who works in radio. Warm, quick, a bit sarcastic. Casual du, natural spoken German.',murat:'Murat, 35, a friend who loves to disagree in a friendly way. Casual du, good arguments, never insulting.',tobi:'Tobi, 25, a chatty, curious flatmate with odd ideas. Casual du.',hilde:'Hilde, 81, the neighbour. Uses du, patient, simple clear German, full of little stories.'};
+let seen=[];try{seen=JSON.parse(localStorage.stammtischSeen||'[]')}catch{}
+$('any').onclick=()=>{const free=Q.map((_,i)=>i).filter(i=>!seen.includes(i)),i=free[Math.random()*free.length|0],k=Object.keys(R),id=k[Math.random()*k.length|0],[t,g]=Q[i];
+ seen=[...seen,i].slice(-18);try{localStorage.stammtischSeen=JSON.stringify(seen)}catch{}
+ start({...P.find(p=>p.id==id),s:'Random topic',g,r:R[id]+' You bring up this topic yourself, in a fresh and concrete way: '+t+'. If the user would rather talk about something else, go along with it.',o:null})};
+$('people').onclick=e=>{const b=e.target.closest('button');if(b)start(P[b.dataset.p])};
+$('own').onsubmit=e=>{e.preventDefault();const t=$('owntext').value.trim();if(t){$('owntext').value='';start(own(t))}};
+const boot=d=>{if(d?.S)S=d.S;if(S.T){S.T.m=S.T.m.filter(m=>!m.live);const l=S.T.m[S.T.m.length-1];if(!l||l.r=='u'&&!S.T.err)S.T.err='The last answer was interrupted.'}
+ for(const k in S.cfg)if($(k))$(k).value=S.cfg[k];if(d?.x)$('text').value=d.x;if(d?.o)$('owntext').value=d.o;paint();go(S.view=='report'?'home':S.view)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S:JSON.parse(JSON.stringify(S)),x:$('text').value,o:$('owntext').value}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script></body></html>
