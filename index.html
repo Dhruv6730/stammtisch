@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex"><meta name="theme-color" content="#4a0d24">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffc7d4,#2b0817);--ink:light-dark(#3d0a1e,#ffe3ea);--card:light-dark(#fff4f6,#451127);--deep:light-dark(#4a0d24,#17030b);--ondeep:#ffe3ea;--hot:light-dark(#d92f12,#ff6a4a);--onhot:light-dark(#fff,#2b0817);--soft:light-dark(#7a3450,#e0a5b7);--line:light-dark(#e79bb0,#6d2743)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -56,7 +56,7 @@ header button{background:none;color:inherit;padding:6px 12px}header button[aria-
   <label>Key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
   <label>Model<input id="model" autocomplete="off" spellcheck="false"></label>
   <div class="btns"><button class="hot" id="savekey">Save and test</button><button id="dropkey">Remove key</button></div>
-  <p id="keymsg" role="status"></p>
+  <p id="keymsg" role="status"></p><p class="small" id="took"></p>
   <label>Voices<select id="vkind"><option value="g">Natural Google voices (use your Gemini key)</option><option value="p">My phone's voice (no limit)</option></select></label>
   <p class="small">The free Gemini tier allows only a limited number of natural replies a day. After that, your phone's voice takes over. Replays don't count.</p>
   <label>Phone voice<select id="voice"></select></label>
@@ -124,12 +124,12 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);paddi
 /* Runs the app outside Claude: AI through your own key, speech through the browser. */
 {
 const get=k=>{try{return localStorage[k]||''}catch{return''}},put=(k,v)=>{try{localStorage[k]=v}catch{}};
-const AI={gemini:{model:'gemini-3.8-flash',spare:'gemini-3.5-flash-lite',where:'Create a free key at aistudio.google.com/apikey.'},claude:{model:'claude-sonnet-5-6',where:'Create a key at platform.claude.com and set a spending limit there.'}};
+const AI={gemini:{model:'gemini-3.8-flash',spare:'gemini-3.5-flash-lite',fast:'gemini-3.5-flash-lite',where:'Create a free key at aistudio.google.com/apikey.'},claude:{model:'claude-sonnet-5-6',where:'Create a key at platform.claude.com and set a spending limit there.'}};
 const conf=()=>{const ai=get('st_ai')||'gemini';return{ai,key:get('st_key_'+ai),model:get('st_model_'+ai)||AI[ai].model}};
 async function call(c,input,o,model){
  const msgs=typeof input=='string'?[{role:'user',content:input}]:input;let url,headers,body;
  if(c.ai=='gemini'){url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;headers={'x-goog-api-key':c.key};
-  body={contents:msgs.map(m=>({role:m.role=='user'?'user':'model',parts:[{text:m.content}]})),generationConfig:{thinkingConfig:{thinkingLevel:'low'}}}}
+  body={contents:msgs.map(m=>({role:m.role=='user'?'user':'model',parts:[{text:m.content}]})),generationConfig:{thinkingConfig:{thinkingLevel:/lite/.test(model)?'minimal':'low'}}}}
  else{url='https://api.anthropic.com/v1/messages';headers={'x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};body={model,max_tokens:4000,stream:true,output_config:{effort:'low'},messages:msgs}}
  let res;try{res=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})}catch{throw{say:'No connection to the AI service. Check your internet and try again.'}}
  if(!res.ok){let m='';try{m=(await res.json()).error?.message||''}catch{}
@@ -141,15 +141,16 @@ async function call(c,input,o,model){
   if(d){text+=d;o.onText?.({text,delta:d})}};
  for(;;){const{value,done}=await rd.read();if(done)break;buf+=value;const p=buf.split(/\r?\n/);buf=p.pop();p.forEach(line)}line(buf);
  if(!text.trim())throw{say:'The AI service sent an empty answer. Try again.'};return{text}}
-const rests={},resting=m=>rests[m]>Date.now(),rest=m=>rests[m]=Date.now()+6e5;
+const resting=m=>+get('st_rest_'+m)>Date.now(),rest=m=>put('st_rest_'+m,Date.now()+6e5);
 async function sample(input,o={}){const c=conf();if(!c.key)throw{say:'Add your AI key first: Home, then “AI key, voice and backup”.'};
+ const quick=AI[c.ai].fast;if(o.fast&&quick&&!resting(quick))try{return await call(c,input,o,quick)}catch(e){if(e.status==429)rest(quick);if(!e.status||e.status==401||e.status==403)throw e}
  const sp=AI[c.ai].spare;if(sp&&resting(c.model))return call(c,input,o,sp);
  try{return await call(c,input,o,c.model)}catch(e){if(e.status==429)rest(c.model);if(sp&&sp!=c.model&&(e.status==429||e.status>=500))return call(c,input,o,sp);throw e}}
 
 /* speaking */
 const syn=window.speechSynthesis,H=[],tell=(state,reason)=>H.forEach(h=>h({state,reason}));let job=0;
 const german=()=>syn?syn.getVoices().filter(v=>/^de/i.test(v.lang)):[];
-const halt=()=>{job++;syn?.cancel();player.pause();ctl?.abort();ctl=null};
+const halt=()=>{job++;playing.splice(0).forEach(x=>{try{x.stop()}catch{}});syn?.cancel();player.pause();ctl?.abort();ctl=null};
 const phoneSay=(text,voice,rate,me)=>new Promise((ok,no)=>{if(!syn)return no({code:'unavailable'});const u=new SpeechSynthesisUtterance(text),v=german(),n=Math.max(0,['buttery','airy','rounded','glassy'].indexOf(voice));
   u.lang='de-DE';u.rate=rate;u.pitch=[.85,1.12,.95,1.02][n];u.voice=v.find(x=>x.name==get('st_voice'))||v[n%(v.length||1)]||null;
   u.onend=()=>{if(me==job)tell('idle','completed');ok({playedMs:0})};u.onerror=()=>{if(me==job)tell('idle','stopped');no({code:'stopped'})};window._u=u;tell('speaking');syn.speak(u)});
@@ -161,20 +162,35 @@ const wav=(b64,mime)=>{const raw=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));i
  const hz=+(/rate=(\d+)/.exec(mime||'')||[])[1]||24000,h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
  w(0,'RIFF');h.setUint32(4,36+raw.length,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,hz,true);h.setUint32(28,hz*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,raw.length,true);return new Blob([h,raw],{type:'audio/wav'})};
 const shelf=()=>window.caches?caches.open('stammtisch-voices').catch(()=>null):Promise.resolve(null);
-async function clip(text,who,key,signal){const[name,style]=CAST[who]||CAST.own,id=new URL('voice-clip?'+encodeURIComponent(name+'|'+text),location.href).href,box=await shelf(),hit=await box?.match(id);if(hit)return hit.blob();
- let limit=false;for(const m of['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts']){if(resting(m)){limit=true;continue}
-  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal,headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text,speechMetadata:{style}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:name}}}}})});
+let ctx=null,playing=[];const wake=()=>{try{ctx??=new AudioContext();if(ctx.state!='running')ctx.resume()}catch{}};for(const e of['pointerdown','keydown'])addEventListener(e,wake,true);
+const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t)};
+const clipId=(who,text,rate)=>new URL('voice-clip?'+encodeURIComponent((CAST[who]||CAST.own)[0]+'|'+(rate==1?'':rate+'|')+text),location.href).href;
+/* Resolves with the finished clip; hands each piece of sound to play() as it arrives. */
+async function make(text,who,rate,key,signal,play){const[name,style]=CAST[who]||CAST.own;let limit=false;
+ for(const m of['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts']){if(resting(m)){limit=true;continue}
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`,{method:'POST',signal,headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text,speechMetadata:{style:style+(rate<1?', speaking slowly and clearly':rate>1?', speaking rapidly':'')}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:name}}}}})});
   if(res.status==429){rest(m);limit=true;continue}if(!res.ok)continue;
-  const d=(await res.json()).candidates?.[0]?.content?.parts?.find(p=>p.inlineData)?.inlineData;if(!d)continue;const b=wav(d.data,d.mimeType);
-  if(box)box.put(id,new Response(b)).then(async()=>{const k=await box.keys();for(const x of k.slice(0,Math.max(0,k.length-120)))await box.delete(x)}).catch(()=>{});return b}
+  const rd=res.body.pipeThrough(new TextDecoderStream()).getReader(),all=[];let buf='',odd=new Uint8Array(0),hz=24000;
+  const line=l=>{if(!l.startsWith('data:'))return;let j;try{j=JSON.parse(l.slice(5))}catch{return}for(const p of j.candidates?.[0]?.content?.parts||[]){const d=p.inlineData;if(!d)continue;
+   hz=+(/rate=(\d+)/.exec(d.mimeType||'')||[])[1]||hz;let u=Uint8Array.from(atob(d.data),c=>c.charCodeAt(0));if(String.fromCharCode(...u.subarray(0,4))=='RIFF')u=u.slice(44);
+   const w=new Uint8Array(odd.length+u.length);w.set(odd);w.set(u,odd.length);const n=w.length&~1;odd=w.slice(n);if(n){const x=w.slice(0,n);all.push(x);play(x,hz)}}};
+  for(;;){const{value,done}=await rd.read();if(done)break;buf+=value;const p=buf.split(/\r?\n/);buf=p.pop();p.forEach(line)}line(buf);
+  if(!all.length)continue;const full=new Uint8Array(all.reduce((a,x)=>a+x.length,0));let o=0;for(const x of all){full.set(x,o);o+=x.length}return wav(b64(full),'rate='+hz)}
  throw{limit}}
+const store=async(id,b)=>{const box=await shelf();if(!box)return;await box.put(id,new Response(b));const k=await box.keys();for(const x of k.slice(0,Math.max(0,k.length-120)))await box.delete(x)};
+const last={};window.took=(k,ms)=>{last[k]=(ms/1000).toFixed(1)+' s';document.getElementById('took').textContent='Last reply: '+Object.entries(last).map(([k,v])=>(k=='answer'?'answer ':'voice started after ')+v).join(', ')+'.'};
 const status=t=>document.getElementById('status').textContent=t;
-const tts=(syn||window.Audio)&&{onState:h=>{H.push(h)},stop:async()=>{halt();tell('idle','stopped')},speak:async(text,{voice='buttery',rate=1,who}={})=>{halt();const me=job,key=get('st_key_gemini');
- if(get('st_vkind')!='p'&&key){tell('starting');const c=ctl=new AbortController(),t=setTimeout(()=>c.abort(),15000);let b=null;
-  try{b=await clip(text,who,key,c.signal)}catch(e){if(me==job)status(e?.limit?'The natural voice has reached its limit for now, so this is your phone’s voice.':'The natural voice did not answer, so this is your phone’s voice.')}clearTimeout(t);
-  if(me!=job)throw{code:'stopped'};
-  if(b)try{const url=URL.createObjectURL(b);await new Promise((ok,no)=>{const end=f=>()=>{URL.revokeObjectURL(url);f()};player.onended=end(ok);player.onerror=end(()=>no({code:'upstream_error'}));player.onpause=()=>{if(me!=job)end(()=>no({code:'stopped'}))()};player.src=url;player.defaultPlaybackRate=player.playbackRate=rate;player.preservesPitch=true;tell('speaking');player.play().catch(()=>no({code:'upstream_error'}))});
-   if(me==job)tell('idle','completed');return{playedMs:0}}catch(e){if(me!=job)throw{code:'stopped'}}}
+const playClip=(b,rate,me)=>new Promise((ok,no)=>{const url=URL.createObjectURL(b),end=f=>()=>{URL.revokeObjectURL(url);f()};player.onended=end(ok);player.onerror=end(()=>no({code:'upstream_error'}));player.onpause=()=>{if(me!=job)end(()=>no({code:'stopped'}))()};player.src=url;player.defaultPlaybackRate=player.playbackRate=rate;player.preservesPitch=true;tell('speaking');player.play().catch(()=>no({code:'upstream_error'}))});
+const tts=(syn||window.Audio)&&{onState:h=>{H.push(h)},stop:async()=>{halt();tell('idle','stopped')},speak:async(text,{voice='buttery',rate=1,who}={})=>{halt();const me=job,key=get('st_key_gemini'),t0=performance.now(),done=()=>{if(me==job)tell('idle','completed');return{playedMs:0}},gone=()=>{if(me!=job)throw{code:'stopped'}};
+ if(get('st_vkind')!='p'&&key){tell('starting');const box=await shelf(),exact=await box?.match(clipId(who,text,rate)),plain=exact||rate==1?null:await box?.match(clipId(who,text,1));gone();
+  const saved=exact||plain;if(saved)try{await playClip(await saved.blob(),exact?1:rate,me);return done()}catch{gone()}
+  /* .7 is the Slower button: made at normal pace, then stretched. */
+  const pace=rate==.7?1:rate,c=ctl=new AbortController();let t=setTimeout(()=>c.abort(),8000),next=0,heard=false;wake();
+  const live=ctx?.state=='running'&&rate==pace,play=(u,hz)=>{clearTimeout(t);if(me!=job||!live)return;const i=new Int16Array(u.buffer),a=ctx.createBuffer(1,i.length,hz),ch=a.getChannelData(0);for(let k=0;k<i.length;k++)ch[k]=i[k]/32768;
+   const n=ctx.createBufferSource();n.buffer=a;n.connect(ctx.destination);next=Math.max(next,ctx.currentTime+.06);n.start(next);next+=a.duration;playing.push(n);if(!heard){heard=true;tell('speaking');window.took('voice',performance.now()-t0)}};
+  try{const b=await make(text,who,pace,key,c.signal,play);clearTimeout(t);store(clipId(who,text,pace),b).catch(()=>{});gone();
+   if(live)await new Promise(k=>setTimeout(k,Math.max(0,next-ctx.currentTime)*1000));else await playClip(b,rate==pace?1:rate,me);gone();return done()}
+  catch(e){clearTimeout(t);gone();if(heard)return done();status(e?.limit?'The natural voice has reached its limit for now, so this is your phone’s voice.':'The natural voice did not answer in time, so this is your phone’s voice.')}}
  return phoneSay(text,voice,rate,me)}};
 
 /* listening */
@@ -273,27 +289,32 @@ CHARACTER: ${T.p.r}
 SITUATION GOAL FOR THE USER: ${T.p.g}
 USER LEVEL: ${S.cfg.level} (CEFR). Speak German just at or slightly above it. If the user struggles, simplify; if they are fluent, stretch them.
 RULES FOR YOUR REPLY: German only. 1 to 3 short spoken sentences, no lists, no markdown, no stage directions. React to what they really said, with opinions, surprise, disagreement or detail of your own. Usually leave them something to respond to, but do not end every turn with a question. Never praise their German and never correct them in the reply. If a sentence is unintelligible, ask in character. If they use English, understand it and go on in German.
-Known weak points of the user; create natural chances to use them, without mentioning them: ${due().slice(0,8).map(i=>i.right).join(' | ')||'none yet'}
+Known weak points of the user; create natural chances to use them, without mentioning them: ${due().slice(0,8).map(i=>i.right).join(' | ')||'none yet'}`;
+const checkUp=(T,mine)=>`You check the German of a learner (level ${S.cfg.level}) in a spoken conversation.
+The partner said: ${T.m[T.m.indexOf(mine)-1]?.x||'(nothing yet)'}
+The learner answered: ${mine.x}
 
-AFTER THE REPLY write a line with only ### and then JSON on the user's LAST message:
+Give JSON on the learner's answer:
 {"fixed":"their whole message in correct German, or empty if it was already correct","errors":[{"wrong":"their words","right":"corrected short phrase, reusable","why":"one short plain English reason"}],"better":"how a native would say it, only if clearly different from fixed, else empty"}
 Flag every real mistake (gender, case, word order, verb form, preposition, wrong word), at most 4, most important first. English words they used count: give the German. The message may be a speech transcript: ignore punctuation, capitals, filler words and obvious mishearings. Never invent a mistake; correct colloquial German is correct.`;
 const convo=T=>{const a=[{role:'user',content:sys(T)+'\n\nBegin the conversation.'}];
  T.m.slice(-24).forEach((m,i)=>{if(!i&&m.r=='u')a.push({role:'assistant',content:'Ja?'});a.push({role:m.r=='u'?'user':'assistant',content:m.x})});return a};
 
+let checking=null;
+async function check(T,mine){mine.c=1;try{const f=await json(checkUp(T,mine));mine.f={fixed:f.fixed||'',better:f.better||'',errors:(f.errors||[]).slice(0,4)};mine.f.errors.forEach(e=>learn('e',e.wrong,e.right,e.why,{said:mine.x,full:mine.f.fixed,who:T.p.n}))}catch{mine.f=null}
+ delete mine.c;tick(T);keep();if(S.view=='talk'&&S.T===T)drawTalk()}
 async function reply(){
- const T=S.T,mine=T.m[T.m.length-1];busyT=T;T.err='';const bot={r:'a',x:'',live:1};let spoke=false;T.m.push(bot);drawTalk();
- const text=t=>t.split('###')[0].trim(),here=()=>S.view=='talk'&&S.T===T;
- try{const msgs=convo({...T,m:T.m.slice(0,-1)});if(mine?.r=='u')msgs[msgs.length-1].content+='\n\n[App note: answer in character first, then ### and the JSON.]';
-  const res=await ask(msgs,{onText:({text:t})=>{if(/^Thinking/.test(t))return;bot.x=text(t);const b=here()&&$('live');if(b){b.textContent=bot.x;down()}if(!spoke&&here()&&t.includes('###')&&bot.x){spoke=true;voice(bot.x)}}});
-  bot.x=text(res.text);if(!bot.x)throw 0;if(!spoke&&here())voice(bot.x);
-  if(mine?.r=='u'){try{const j=res.text.split('###')[1],f=JSON.parse(j.slice(j.indexOf('{'),j.lastIndexOf('}')+1));mine.f={fixed:f.fixed||'',better:f.better||'',errors:(f.errors||[]).slice(0,4)};mine.f.errors.forEach(e=>learn('e',e.wrong,e.right,e.why,{said:mine.x,full:mine.f.fixed,who:T.p.n}))}catch{mine.f=null}}
+ const T=S.T,mine=T.m[T.m.length-1];busyT=T;T.err='';const bot={r:'a',x:'',live:1},here=()=>S.view=='talk'&&S.T===T,t0=performance.now();
+ const msgs=convo({...T,m:[...T.m]});T.m.push(bot);if(mine?.r=='u'&&!mine.f)checking=check(T,mine);drawTalk();
+ const text=t=>t.split('###')[0].trim();
+ try{const res=await ask(msgs,{fast:true,onText:({text:t})=>{if(/^Thinking/.test(t))return;bot.x=text(t);const b=here()&&$('live');if(b){b.textContent=bot.x;down()}}});
+  bot.x=text(res.text);if(!bot.x)throw 0;window.took?.('answer',performance.now()-t0);if(here())voice(bot.x);
  }catch(e){T.m.splice(T.m.indexOf(bot),1);T.err=why(e)}
  delete bot.live;if(busyT===T)busyT=null;tick(T);keep();if(here())drawTalk();
 }
 function tick(T){const n=Date.now(),add=Math.min(n-T.last,90000)/6e4;T.min+=add;T.last=n;const u=T.m.filter(m=>m.r=='u');if(!u.length)return;
  const old=items.get('s-'+T.id)||{},days={...old.days||(old.day?{[old.day]:old.min}:{})};days[day()]=+((days[day()]||0)+(old.t?add:T.min)).toFixed(2);
- put({...old,id:'s-'+T.id,t:'s',day:day(),days,who:T.p.n,p:T.p,m:T.m.filter(m=>!m.live).map(({live,show,...m})=>m),min:+T.min.toFixed(2),words:u.reduce((a,m)=>a+m.x.split(/\s+/).length,0),bad:u.reduce((a,m)=>a+(m.f?.errors.length||0),0),at:n})}
+ put({...old,id:'s-'+T.id,t:'s',day:day(),days,who:T.p.n,p:T.p,m:T.m.filter(m=>!m.live).map(({live,show,c,...m})=>m),min:+T.min.toFixed(2),words:u.reduce((a,m)=>a+m.x.split(/\s+/).length,0),bad:u.reduce((a,m)=>a+(m.f?.errors.length||0),0),at:n})}
 
 /* ---------- voice ---------- */
 function voice(x,rate){if(!tts||mic!='idle')return;tts.speak(x.slice(0,1900),{who:S.T?.p.id,voice:S.T?.p.v||'buttery',language:'de-DE',rate:+(rate||S.cfg.rate)}).catch(e=>{if(e?.code=='rate_limited')note('Voice is over its limit for now. The text still works.');if(e?.code=='not_granted'||e?.code=='unavailable'){tts=null;drawTalk()}})}
@@ -316,9 +337,9 @@ function start(p){S.T={id:uid(),p,m:[],min:0,last:Date.now(),err:''};go('talk');
 function send(){const x=$('text').value.trim();if(!x||busy()||!S.T)return;$('text').value=base='';$('hints').innerHTML='';S.T.m.push({r:'u',x});keep();reply()}
 $('say').onsubmit=e=>{e.preventDefault();mic=='listening'?finish():send()};
 $('text').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('say').requestSubmit()}};
-const fixed=f=>!f?'':f.errors.length||f.fixed?`<div class="fix"><div class="r" lang="de">${esc(f.fixed)}</div>${f.errors.map(e=>`<div><del>${esc(e.wrong)}</del> → <b>${esc(e.right)}</b>. ${esc(e.why)}</div>`).join('')}${f.better?`<div>A native would say: <b lang="de">${esc(f.better)}</b></div>`:''}${f.errors.length?'<small>Saved in Mistakes</small>':''}</div>`:`<div class="ok">Correct.${f.better?` More natural: <b lang="de">${esc(f.better)}</b>`:''}</div>`;
+const fixed=(f,c)=>c?'<div class="ok">Checking …</div>':!f?'':f.errors.length||f.fixed?`<div class="fix"><div class="r" lang="de">${esc(f.fixed)}</div>${f.errors.map(e=>`<div><del>${esc(e.wrong)}</del> → <b>${esc(e.right)}</b>. ${esc(e.why)}</div>`).join('')}${f.better?`<div>A native would say: <b lang="de">${esc(f.better)}</b></div>`:''}${f.errors.length?'<small>Saved in Mistakes</small>':''}</div>`:`<div class="ok">Correct.${f.better?` More natural: <b lang="de">${esc(f.better)}</b>`:''}</div>`;
 function drawTalk(){const T=S.T;if(!T)return;$('face').innerHTML=face(T.p);$('pname').textContent=T.p.n;$('pgoal').textContent=T.p.g;
- $('msgs').innerHTML=T.m.map((m,i)=>m.r=='u'?`<div class="m u"><div class="b" lang="de">${esc(m.x)}</div>${fixed(m.f)}</div>`:m.live?`<div class="m"><div class="b ${S.cfg.hide=='1'&&tts?'veil':''}" id="live" lang="de">${esc(m.x)||'…'}</div></div>`:
+ $('msgs').innerHTML=T.m.map((m,i)=>m.r=='u'?`<div class="m u"><div class="b" lang="de">${esc(m.x)}</div>${fixed(m.f,m.c)}</div>`:m.live?`<div class="m"><div class="b ${S.cfg.hide=='1'&&tts?'veil':''}" id="live" lang="de">${esc(m.x)||'…'}</div></div>`:
  `<div class="m"><div class="b ${S.cfg.hide=='1'&&!m.show&&tts?'veil':''}" lang="de">${m.x.split(/(\s+)/).map(w=>/\S/.test(w)?`<span data-w="${i}">${esc(w)}</span>`:w).join('')}</div>${m.en?`<div class="tr">${esc(m.en)}</div>`:''}<div>${S.cfg.hide=='1'&&!m.show&&tts?`<button class="txt" data-show="${i}">Show text</button>`:''}${tts?`<button class="txt" data-play="${i}">Again</button><button class="txt" data-slow="${i}">Slower</button>`:''}${m.en?'':`<button class="txt" data-en="${i}">Translate</button>`}</div></div>`).join('')
  +(T.err?`<div class="card"><p>${esc(T.err)}</p><div><button class="hot" data-retry="1">Try again</button></div></div>`:'')+(T.m.length==1&&!T.err?'<small>Tap any of their words to look it up.</small>':'');
  $('send').disabled=$('mic').disabled=$('hint').disabled=busy();down()}
@@ -338,7 +359,7 @@ $('hint').onclick=async()=>{const T=S.T;$('hint').disabled=true;note('Finding so
   $('hints').innerHTML=j.h.slice(0,3).map(h=>`<button lang="de">${esc(h.de)}<br><small lang="en">${esc(h.en)}</small></button>`).join('');note('Say one of these aloud, or make your own version.')}catch(x){note(why(x))}$('hint').disabled=busy()};
 $('hints').onclick=e=>{const b=e.target.closest('button');if(b)voice(b.firstChild.textContent)};
 const feedback=j=>`<div class="card"><p>${esc(j.goal)}</p><p>${esc(j.strong)}</p></div>${(j.patterns||[]).length?`<div class="card"><h2>Work on this</h2>${j.patterns.map(p=>`<div class="li"><div><b>${esc(p.what)}</b><br>${esc(p.fix)}<br><i lang="de">${esc(p.ex)}</i></div></div>`).join('')}</div>`:''}<div class="card"><h2>Phrases to steal</h2>${(j.phrases||[]).map(p=>`<div class="li"><div><b lang="de">${esc(p.de)}</b><br>${esc(p.en)}</div><button data-de="${esc(p.de)}" data-e="${esc(p.en)}">Save</button></div>`).join('')}</div><div class="card"><h2>Next time</h2><p>${esc(j.next)}</p></div>`;
-$('end').onclick=async()=>{const T=S.T;if(busy())return;tts?.stop().catch(()=>{});if(mic!='idle')dict.stop().catch(()=>{});
+$('end').onclick=async()=>{const T=S.T;if(busy())return;if(checking&&T.m.some(m=>m.c)){$('end').disabled=true;await Promise.race([checking,new Promise(k=>setTimeout(k,5000))]);$('end').disabled=false;if(S.T!==T||S.view!='talk')return}tts?.stop().catch(()=>{});if(mic!='idle')dict.stop().catch(()=>{});
  const mine=T.m.filter(m=>m.r=='u');if(!mine.length){S.T=null;keep();return go('home')}
  const words=mine.reduce((a,m)=>a+m.x.split(/\s+/).length,0),clean=mine.filter(m=>m.f&&!m.f.errors.length).length,checked=mine.filter(m=>m.f).length;
  const head=`<h1>Gut, das war's.</h1><p>${mine.length} ${mine.length==1?'turn':'turns'} with ${esc(T.p.n)}, ${words} German words from you, ${clean} of ${checked} checked turns without a mistake.</p>`;
@@ -392,7 +413,7 @@ $('any').onclick=()=>{const free=Q.map((_,i)=>i).filter(i=>!seen.includes(i)),i=
  start({...P.find(p=>p.id==id),s:'Random topic',g,r:R[id]+' You bring up this topic yourself, in a fresh and concrete way: '+t+'. If the user would rather talk about something else, go along with it.',o:null})};
 $('people').onclick=e=>{const b=e.target.closest('button');if(b)start(P[b.dataset.p])};
 $('own').onsubmit=e=>{e.preventDefault();const t=$('owntext').value.trim();if(t){$('owntext').value='';start(own(t))}};
-const boot=d=>{if(d?.S)S=d.S;if(S.T){S.T.m=S.T.m.filter(m=>!m.live);const l=S.T.m[S.T.m.length-1];if(!l||l.r=='u'&&!S.T.err)S.T.err='The last answer was interrupted.'}
+const boot=d=>{if(d?.S)S=d.S;if(S.T){S.T.m=S.T.m.filter(m=>!m.live);S.T.m.forEach(m=>delete m.c);const l=S.T.m[S.T.m.length-1];if(!l||l.r=='u'&&!S.T.err)S.T.err='The last answer was interrupted.'}
  for(const k in S.cfg)if($(k))$(k).value=S.cfg[k];if(d?.x)$('text').value=d.x;if(d?.o)$('owntext').value=d.o;paint();go(S.view=='report'?'home':S.view)};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({S:JSON.parse(JSON.stringify(S)),x:$('text').value,o:$('owntext').value}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
