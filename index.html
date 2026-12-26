@@ -283,7 +283,7 @@ const learn=(t,wrong,right,why,x={})=>{if(!right)return;const old=cards().find(i
 /* ---------- Claude ---------- */
 const why=e=>e?.say?e.say:e?.code=='rate_limited'?'Too many requests just now. Wait a minute, then try again.':e?.code=='not_granted'?'The AI service refused the key.':'No answer came through. Try again.';
 const ask=async(inp,o={})=>{await ready.sample;if(!sample)throw{code:'none'};return sample(inp,{modelTier:'default',cache:false,...o})};
-const json=async p=>{const t=(await ask(p+'\nAnswer with JSON only, no code fence.')).text;return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))};
+const json=async(p,o)=>{const t=(await ask(p+'\nAnswer with JSON only, no code fence.',o)).text;return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))};
 const sys=T=>`You are a conversation partner in a German speaking-practice app. Stay fully in character.
 CHARACTER: ${T.p.r}
 SITUATION GOAL FOR THE USER: ${T.p.g}
@@ -346,24 +346,27 @@ function drawTalk(){const T=S.T;if(!T)return;$('face').innerHTML=face(T.p);$('pn
 $('msgs').onclick=async e=>{const d=e.target.dataset,T=S.T;
  if(d.play)voice(T.m[d.play].x);if(d.slow)voice(T.m[d.slow].x,.7);if(d.show){T.m[d.show].show=1;drawTalk()}
  if(d.retry&&!busy())reply();
- if(d.en){e.target.textContent='Translating …';try{T.m[d.en].en=(await ask('Translate into natural English. Output only the translation:\n'+T.m[d.en].x,{cache:true})).text}catch(x){note(why(x))}drawTalk()}
+ if(d.en){const b=e.target,m=T.m[d.en],out=document.createElement('div');if(b.disabled)return;b.disabled=true;out.className='tr';out.textContent='…';b.parentNode.before(out);
+  try{m.en=(await ask('Translate into natural English. Output only the translation:\n'+m.x,{fast:true,onText:({text:t})=>{if(!/^Thinking/.test(t))out.textContent=t}})).text.trim();keep()}catch(x){note(why(x))}if(S.T===T&&S.view=='talk'){const l=$('log'),y=l.scrollTop;drawTalk();l.scrollTop=y}}
  if(d.w){const w=e.target.textContent.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,'');if(w)look(w,T.m[d.w].x)}};
-async function look(w,ctx){$('dbody').innerHTML=`<h2>${esc(w)}</h2><p>Looking it up …</p>`;$('dlg').showModal();
- try{const j=await json(`German word "${w}" in this sentence: "${ctx}". Give {"base":"dictionary form (noun with article and plural, verb with Perfekt; if separable, the whole verb)","en":"meaning here","ex":"one short new German example sentence"}`);
+const known=new Map();
+async function look(w,ctx){const k=w+'|'+ctx;$('dbody').innerHTML=`<h2>${esc(w)}</h2><p>Looking it up …</p>`;$('dlg').showModal();
+ try{const j=known.get(k)||await json(`German word "${w}" in this sentence: "${ctx}". Give {"base":"dictionary form (noun with article and plural, verb with Perfekt; if separable, the whole verb)","en":"meaning here","ex":"one short new German example sentence"}`,{fast:true});known.set(k,j);
   $('dbody').innerHTML=`<h2 lang="de">${esc(j.base)}</h2><p>${esc(j.en)}</p><p lang="de"><i>${esc(j.ex)}</i></p><div class="btns"><button class="hot" id="wsave">Save for review</button><button id="wclose">Close</button></div>`;
   $('wsave').onclick=()=>{learn('v',j.en,j.base,j.ex);$('dlg').close()}}catch(x){$('dbody').innerHTML=`<p>${esc(why(x))}</p><button id="wclose">Close</button>`}
  $('wclose').onclick=()=>$('dlg').close()}
 $('dlg').onclick=e=>{if(e.target==$('dlg'))$('dlg').close()};
-$('hint').onclick=async()=>{const T=S.T;$('hint').disabled=true;note('Finding something you could say …');
- try{const j=await json(`A ${S.cfg.level} German learner is stuck in this conversation. Their goal: ${T.p.g}\n${T.m.slice(-6).map(m=>(m.r=='u'?'Learner: ':'Partner: ')+m.x).join('\n')}\n${$('text').value?'They are trying to say: '+$('text').value+'\n':''}Offer three different things they could say next, short, from easy to ambitious: {"h":[{"de":"","en":""}]}`);
-  $('hints').innerHTML=j.h.slice(0,3).map(h=>`<button lang="de">${esc(h.de)}<br><small lang="en">${esc(h.en)}</small></button>`).join('');note('Say one of these aloud, or make your own version.')}catch(x){note(why(x))}$('hint').disabled=busy()};
+$('hint').onclick=async()=>{const T=S.T,n=T.m.length;$('hint').disabled=true;note('Finding something you could say …');let shown=0;
+ const draw=t=>{const h=[...t.matchAll(/\{[^{}]*"de"[^{}]*\}/g)].flatMap(m=>{try{return[JSON.parse(m[0])]}catch{return[]}}).slice(0,3);if(h.length<=shown||S.T!==T||T.m.length!=n)return;shown=h.length;
+  $('hints').innerHTML=h.map(h=>`<button lang="de">${esc(h.de)}<br><small lang="en">${esc(h.en)}</small></button>`).join('');note('Say one of these aloud, or make your own version.')};
+ try{const res=await ask(`A ${S.cfg.level} German learner is stuck in this conversation. Their goal: ${T.p.g}\n${T.m.slice(-6).map(m=>(m.r=='u'?'Learner: ':'Partner: ')+m.x).join('\n')}\n${$('text').value?'They are trying to say: '+$('text').value+'\n':''}Offer three different things they could say next, short, from easy to ambitious: {"h":[{"de":"","en":""}]}\nAnswer with JSON only, no code fence.`,{fast:true,onText:({text})=>draw(text)});draw(res.text);if(!shown&&S.T===T&&T.m.length==n)note('No ideas came through. Try again.')}catch(x){note(why(x))}$('hint').disabled=busy()};
 $('hints').onclick=e=>{const b=e.target.closest('button');if(b)voice(b.firstChild.textContent)};
 const feedback=j=>`<div class="card"><p>${esc(j.goal)}</p><p>${esc(j.strong)}</p></div>${(j.patterns||[]).length?`<div class="card"><h2>Work on this</h2>${j.patterns.map(p=>`<div class="li"><div><b>${esc(p.what)}</b><br>${esc(p.fix)}<br><i lang="de">${esc(p.ex)}</i></div></div>`).join('')}</div>`:''}<div class="card"><h2>Phrases to steal</h2>${(j.phrases||[]).map(p=>`<div class="li"><div><b lang="de">${esc(p.de)}</b><br>${esc(p.en)}</div><button data-de="${esc(p.de)}" data-e="${esc(p.en)}">Save</button></div>`).join('')}</div><div class="card"><h2>Next time</h2><p>${esc(j.next)}</p></div>`;
 $('end').onclick=async()=>{const T=S.T;if(busy())return;if(checking&&T.m.some(m=>m.c)){$('end').disabled=true;await Promise.race([checking,new Promise(k=>setTimeout(k,5000))]);$('end').disabled=false;if(S.T!==T||S.view!='talk')return}tts?.stop().catch(()=>{});if(mic!='idle')dict.stop().catch(()=>{});
  const mine=T.m.filter(m=>m.r=='u');if(!mine.length){S.T=null;keep();return go('home')}
  const words=mine.reduce((a,m)=>a+m.x.split(/\s+/).length,0),clean=mine.filter(m=>m.f&&!m.f.errors.length).length,checked=mine.filter(m=>m.f).length;
  const head=`<h1>Gut, das war's.</h1><p>${mine.length} ${mine.length==1?'turn':'turns'} with ${esc(T.p.n)}, ${words} German words from you, ${clean} of ${checked} checked turns without a mistake.</p>`;
- rep=head+'<p>Writing your feedback …</p>';go('report');
+ const bad=mine.filter(m=>m.f?.errors.length);rep=head+'<p role="status">Your coach is writing the feedback …</p>'+(bad.length?`<div class="card"><h2>Your corrections</h2>${bad.map(m=>`<div class="li"><div><del lang="de">${esc(m.x)}</del><br><b lang="de">${esc(m.f.fixed)}</b></div></div>`).join('')}</div>`:'');go('report');
  try{const j=await json(`You are an honest, exact German coach. Learner level setting: ${S.cfg.level}. Goal of the role play: ${T.p.g}\nTranscript:\n${T.m.map(m=>(m.r=='u'?'Learner: ':'Partner: ')+m.x).join('\n')}\nGive feedback in English: {"goal":"did they reach the goal, one sentence","strong":"one specific thing they did well, quoting them","patterns":[{"what":"mistake pattern","fix":"rule in one sentence","ex":"correct German example"}],"phrases":[{"de":"useful phrase for this situation they did not use","en":""}],"next":"one concrete thing to try next time"}. At most 3 patterns, only ones really in the transcript; exactly 4 phrases. Do not flatter.`);
   rep=head+feedback(j);const it=items.get('s-'+T.id);if(it)put({...it,rep:j});if(S.T===T)S.T=null;
  }catch(x){rep=head+`<div class="card"><p>${esc(why(x))} The chat and its corrections are saved.</p><div><button id="back">Back to the conversation</button></div></div>`}
